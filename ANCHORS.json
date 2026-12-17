@@ -1,0 +1,43 @@
+{
+  "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
+  "knobs_sha256": "076e22b4c5e5878f1276183b013dce893be6f286aa4d7a7222349892b82fc224",
+  "local_scripts": {
+    "reflect-local/check_license_l2.py": "381435e193576ae5544552d077c3af940d10de15e4e7c0dc30f87a083eb9a9bc",
+    "reflect-local/hook.py": "133ef51078819b0c09e9da75d2630a389b991b465991380dfb748a58318fbeea",
+    "reflect-local/measure_cfc.py": "6a471c1b10011605134f494a09c4e953058f7de3347ff3d7bbf5ea94e742ee07"
+  },
+  "lock_core": true,
+  "off_gates": [
+    "check_ab.py",
+    "check_invariants.py",
+    "check_locks.py",
+    "check_pins.py",
+    "check_readme_sync.py",
+    "check_world.py",
+    "doctor.py"
+  ],
+  "policy_files": {
+    "secrets.json": "84c52368d37f38b2846c44a8b5bbc326e9bce9ea4c2efd02df342c1872efcfe6"
+  },
+  "principles": {
+    "no_principles": false,
+    "principles_md_sha256": "b7eb7d2979f4803b97531a6b0c54e939915611eef2b67cfe6941aae126d79e1d"
+  },
+  "questions": {
+    "questions/01-example.md": {
+      "body_sha256": "6a8a8f7950aa8f0ffd4c7327891a0655eca1f60fc928bc163cc83ba022b84b34",
+      "settling": "`python3 -c \"raise SystemExit(0)\"` -- rc=0 settles A; rc=1 settles B",
+      "sha256": "bd295f8fc05e1fce6709513cad5724d06ea67edc66b84852561b29ff68c2e494",
+      "status": "resolved"
+    }
+  },
+  "questions_dir": "questions",
+  "repo": "ArchivalEra/Chaoxing-Full-Control",
+  "revoked_ids": [],
+  "schema": 2,
+  "suite_seq": 34,
+  "suite_tree_sha256": "eb77f2450f77a38e7dabcaedbaeef758b748e56e66eff735e7b78f55a9a8e0b0",
+  "upstream_ref": "refs/heads/main",
+  "upstream_repo": "ArchivalEra/Einfacht",
+  "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"
+}

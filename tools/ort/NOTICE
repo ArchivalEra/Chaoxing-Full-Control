@@ -1,0 +1,16 @@
+Static-Contract Pinned ORT Policy & License Classifications (`tools/ort/`)
+=========================================================================
+
+1. `license-classifications.yml`
+   - Source: https://github.com/oss-review-toolkit/ort-config
+   - Commit: 92675f17eb7a1cb5ca2bacf3e563ccafe95a4dea
+   - Backing database: ScanCode LicenseDB (https://scancode-licensedb.aboutcode.org/)
+   - License: Apache-2.0
+
+2. `evaluator.rules.kts`
+   - Authoritative ORT Kotlin Evaluator ruleset for Static-Contract `v2` / `l2`.
+   - Combines ORT ScanCode-backed `license-classifications.yml` with ORT's built-in
+     OSADL `CompatibilityMatrix`, delegating all reviewed license curations, exclusions,
+     and rule-violation resolutions to ORT's native `.ort.yml` / `resolutions.yml`
+     mechanisms.
+   - License: AGPL-3.0 (repository license).

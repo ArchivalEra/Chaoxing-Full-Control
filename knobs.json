@@ -1,0 +1,10 @@
+{
+  "REFLECT_DOC": "STATE.md",
+  "REFLECT_DOCS": "STATE.md,AGENTS.md,PRINCIPLES.md",
+  "REFLECT_LANG": "zh",
+  "REFLECT_LANGS": "zh",
+  "REFLECT_MEASURE_MODULE": "measure_cfc",
+  "REFLECT_OFF_GATES": "check_ab.py,check_invariants.py,check_locks.py,check_pins.py,check_readme_sync.py,check_world.py,doctor.py",
+  "REFLECT_READMES": "README.md",
+  "REFLECT_REPLAY_TIMEOUT": "60"
+}

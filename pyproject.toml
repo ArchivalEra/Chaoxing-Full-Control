@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chaoxing_full_control"
+version = "0.6.0"
+description = "Read-only personal course data, accessibility & archival MCP/CLI client for Chaoxing (AGPL-3.0)"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+authors = [
+    { name = "ArchivalEra", email = "archivalera@users.noreply.github.com" },
+    { name = "Daoqingfeng Cai", email = "cdqf486@nuaa.edu.cn" },
+]
+requires-python = ">=3.11"
+dependencies = ["mcp>=1.20,<2", "httpx>=0.28,<1", "beautifulsoup4>=4.12,<5", "fonttools>=4.50,<5", "curl-cffi>=0.14"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "ruff>=0.12"]
+
+[project.urls]
+Homepage = "https://github.com/ArchivalEra/Chaoxing-Full-Control"
+Repository = "https://github.com/ArchivalEra/Chaoxing-Full-Control"
+Issues = "https://github.com/ArchivalEra/Chaoxing-Full-Control/issues"
+
+[project.scripts]
+chaoxing_mcp = "chaoxing_mcp.server:main"
+chaoxing-fc = "chaoxing_mcp.server:main"
+chaoxing-diff = "chaoxing_mcp.diff_cli:main"
+hw-diff = "chaoxing_mcp.diff_cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chaoxing_mcp", "src/chaoxing_files"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+extend-exclude = [".uv-cache", ".venv", ".chaoxing", "downloads"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC"]
+
+[[tool.uv.index]]
+name = "tuna"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+

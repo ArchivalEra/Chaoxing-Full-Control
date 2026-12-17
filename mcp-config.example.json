@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "chaoxing_mcp": {
+      "command": "/abs/path/to/Chaoxing-Full-Control/.venv/bin/python",
+      "args": ["-m", "chaoxing_mcp.server"],
+      "env": {
+        "CHAOXING_COOKIE_FILE": "~/.config/chaoxing-full-control/cookies.json",
+        "CHAOXING_FONT_TABLE": "~/.config/chaoxing-full-control/font_table.json",
+        "CHAOXING_DOWNLOAD_DIR": "/abs/path/to/Chaoxing-Full-Control/downloads"
+      }
+    }
+  }
+}

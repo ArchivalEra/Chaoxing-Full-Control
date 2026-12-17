@@ -1,0 +1,62 @@
+{
+  "schema": "l2.1",
+  "name": "chaoxing_full_control",
+  "version": "0.6.0",
+  "copyright": "Copyright (c) 2026 ArchivalEra & contributors",
+  "license": "AGPL-3.0-or-later",
+  "licenseUrl": "https://www.gnu.org/licenses/agpl-3.0.html",
+  "localLicense": "LICENSE",
+  "source": "https://github.com/ArchivalEra/Chaoxing-Full-Control/releases/tag/v0.6.0",
+  "components": {
+    "chaoxing_full_control": {
+      "name": "Chaoxing-Full-Control extensions & browser transport",
+      "version": "0.6.0",
+      "kind": "code",
+      "license": "AGPL-3.0-or-later",
+      "licenseUrl": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "localLicense": "LICENSE",
+      "source": "https://github.com/ArchivalEra/Chaoxing-Full-Control/releases/tag/v0.6.0",
+      "copyright": "Copyright (c) 2026 ArchivalEra"
+    },
+    "zerius486_chaoxing_mcp": {
+      "name": "Zerius486/chaoxing_mcp core async MCP/HTTP client",
+      "version": "0.5.0",
+      "kind": "code",
+      "license": "MIT",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "localLicense": "THIRD-PARTY-NOTICES.md",
+      "source": "https://github.com/Zerius486/chaoxing_mcp",
+      "copyright": "Copyright (c) 2026 Zerius486 (Daoqingfeng Cai)"
+    },
+    "danmo661_xuexitong_cli": {
+      "name": "DanMo661/xuexitong-cli schedule & cloud drive schemas",
+      "version": "0.1.0",
+      "kind": "code",
+      "license": "MIT",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "localLicense": "THIRD-PARTY-NOTICES.md",
+      "source": "https://github.com/DanMo661/xuexitong-cli",
+      "copyright": "Copyright (c) 2026 Wu Jiale"
+    },
+    "ybota_cx_toolkit": {
+      "name": "Y-bota/cx-toolkit DOM patterns",
+      "version": "0.1.0",
+      "kind": "code",
+      "license": "MIT",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "localLicense": "THIRD-PARTY-NOTICES.md",
+      "source": "https://github.com/Y-bota/cx-toolkit",
+      "copyright": "Copyright (c) 2026 Y-bota"
+    },
+    "microyume_superstar_checker": {
+      "name": "MicroYume/superstar-checker DOM & activity patterns",
+      "version": "0.1.0",
+      "kind": "code",
+      "license": "MIT",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "localLicense": "THIRD-PARTY-NOTICES.md",
+      "source": "https://github.com/MicroYume/superstar-checker",
+      "copyright": "Copyright (c) 2026 MicroYume"
+    }
+  }
+}

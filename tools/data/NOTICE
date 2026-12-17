@@ -1,0 +1,16 @@
+Static-Contract Pinned Offline License Datasets (`tools/data/`)
+=================================================================
+
+1. SPDX License List Data (`spdx-licenses.json`, `spdx-exceptions.json`)
+   - Source: https://github.com/spdx/license-list-data (commit/tag: 4103e93)
+   - License: CC0-1.0 Universal (Public Domain Dedication)
+
+2. OSADL Open Source License Checklists Compatibility Matrix (`matrixseq.json`)
+   - Source: https://www.osadl.org/fileadmin/checklists/matrixseq.json
+   - Snapshot Timestamp: 2026-10-22T15:26:00+0000
+   - Copyright: OSADL eG (Open Source Automation Development Lab)
+   - License: Creative Commons Attribution 4.0 International (CC-BY-4.0)
+     https://creativecommons.org/licenses/by/4.0/
+   - Note: Used verbatim (unmodified lookup table) for offline directed license
+     compatibility verification (`L8`) in `tools/check-license-l2.py` alongside ORT
+     policy rules in `tools/ort/`.
