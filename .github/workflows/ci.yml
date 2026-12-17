@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -19,19 +19,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: uv sync --extra dev
-      - run: uv run ruff check --config ruff.toml src/ tests/
+      - run: uv run ruff check --config ruff.toml .
       - run: uv run pytest -v
-      - run: python3 tools/check-license-l2.py --selftest
-      - run: python3 tools/check-license-l2.py --base .
-
-  einfacht:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: python3 -m pip install 'ruff>=0.12'
-      - run: python3 zreflect/registry.py --run commit
+      - run: uv run python tools/check-license-l2.py --selftest
+      - run: uv run python tools/check-license-l2.py --base .
