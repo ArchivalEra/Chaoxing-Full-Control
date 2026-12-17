@@ -77,71 +77,63 @@ def _strip_html(raw: str) -> str:
     return BeautifulSoup(raw, "html.parser").get_text("\n", strip=True)
 
 
+def _extract_raw_notices(data: dict) -> tuple[list | None, str]:
+    block = data.get("notices")
+    if isinstance(block, dict):
+        last_id = str(block.get("lastGetId") or "")
+        if isinstance(block.get("result"), list):
+            return block["result"], last_id
+        if isinstance(block.get("list"), list):
+            return block["list"], last_id
+    if isinstance(data.get("list"), list):
+        return data["list"], ""
+    if isinstance(data.get("data"), list):
+        return data["data"], ""
+    return None, ""
+
+
+def _notice_attachments(item: dict, raw_content: str, base_url: str) -> list[dict]:
+    attachments: list[dict] = []
+    if raw_content and "<" in raw_content:
+        attachments.extend(parse_page(raw_content, base_url)["files"])
+    for att in item.get("attachments") or item.get("attList") or []:
+        if not isinstance(att, dict):
+            continue
+        oid = str(att.get("objectId") or att.get("objectid") or "").strip()
+        att_url = str(att.get("url") or "").strip() or (object_url(oid) if oid else "")
+        if not att_url:
+            continue
+        name = str(att.get("name") or att.get("title") or oid).strip()
+        attachments.append(
+            {"filename": name or oid, "url": urljoin(base_url, att_url), "object_id": oid}
+        )
+    return attachments
+
+
 def parse_notices_json(data: dict, base_url: str) -> dict:
     """Parse JSON returned by notice.chaoxing.com/pc/notice/getNoticeList."""
     if not isinstance(data, dict):
         return {"recognized": False, "notices": [], "last_get_id": ""}
-
-    last_get_id = ""
-    raw_items: list | None = None
-    if isinstance(data.get("notices"), dict):
-        block = data["notices"]
-        last_get_id = str(block.get("lastGetId") or "")
-        if isinstance(block.get("result"), list):
-            raw_items = block["result"]
-        elif isinstance(block.get("list"), list):
-            raw_items = block["list"]
-    elif isinstance(data.get("list"), list):
-        raw_items = data["list"]
-    elif isinstance(data.get("data"), list):
-        raw_items = data["data"]
-
+    raw_items, last_get_id = _extract_raw_notices(data)
     if raw_items is None:
         return {"recognized": False, "notices": [], "last_get_id": ""}
 
-    notices: list[dict] = []
-    for idx, item in enumerate(raw_items, 1):
-        if not isinstance(item, dict):
-            continue
-        raw_content = str(item.get("content") or "")
-        attachments: list[dict] = []
-        if raw_content and "<" in raw_content:
-            attachments.extend(parse_page(raw_content, base_url)["files"])
-        for att in item.get("attachments") or item.get("attList") or []:
-            if not isinstance(att, dict):
-                continue
-            oid = str(att.get("objectId") or att.get("objectid") or "").strip()
-            att_url = str(att.get("url") or "").strip()
-            name = str(att.get("name") or att.get("title") or oid).strip()
-            if oid and not att_url:
-                att_url = object_url(oid)
-            if att_url:
-                attachments.append(
-                    {
-                        "filename": name or oid,
-                        "url": urljoin(base_url, att_url),
-                        "object_id": oid,
-                    }
-                )
-
-        nid = str(item.get("id") or item.get("noticeId") or idx)
-        notices.append(
-            {
-                "notice_id": nid,
-                "title": str(item.get("title") or "").strip(),
-                "content": _strip_html(raw_content),
-                "author": str(item.get("createrName") or item.get("author") or "").strip(),
-                "published_at": str(
-                    item.get("completeTime") or item.get("createTime") or ""
-                ).strip(),
-                "course_name": str(item.get("courseName") or "").strip(),
-                "detail_url": "",
-                "attachments": attachments,
-            }
-        )
-
-    return {
-        "recognized": True,
-        "notices": notices,
-        "last_get_id": last_get_id,
-    }
+    notices = [
+        {
+            "notice_id": str(item.get("id") or item.get("noticeId") or idx),
+            "title": str(item.get("title") or "").strip(),
+            "content": _strip_html(str(item.get("content") or "")),
+            "author": str(item.get("createrName") or item.get("author") or "").strip(),
+            "published_at": str(
+                item.get("completeTime") or item.get("createTime") or ""
+            ).strip(),
+            "course_name": str(item.get("courseName") or "").strip(),
+            "detail_url": "",
+            "attachments": _notice_attachments(
+                item, str(item.get("content") or ""), base_url
+            ),
+        }
+        for idx, item in enumerate(raw_items, 1)
+        if isinstance(item, dict)
+    ]
+    return {"recognized": True, "notices": notices, "last_get_id": last_get_id}

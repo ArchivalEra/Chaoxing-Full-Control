@@ -53,6 +53,19 @@ class MatchResult:
     reason: str
 
 
+def _git_repo_root() -> Path | None:
+    try:
+        top = subprocess.check_output(
+            ["git", "rev-parse", "--show-toplevel"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        cand = Path(top) if top else None
+        return cand if (cand and (cand / "课程总览").is_dir()) else None
+    except Exception:
+        return None
+
+
 def detect_repo(explicit: str | None = None) -> Path:
     """Resolve the target course repository root containing `课程总览/`."""
     if explicit:
@@ -65,21 +78,29 @@ def detect_repo(explicit: str | None = None) -> Path:
     for base in (cwd, *cwd.parents):
         if (base / "课程总览").is_dir():
             return base
-    try:
-        top = subprocess.check_output(
-            ["git", "rev-parse", "--show-toplevel"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-        if top and (Path(top) / "课程总览").is_dir():
-            return Path(top)
-    except Exception:
-        pass
-
+    git_top = _git_repo_root()
+    if git_top is not None:
+        return git_top
     for cand in DEFAULT_REPO_CANDIDATES:
         if (cand / "课程总览").is_dir():
             return cand
     raise FileNotFoundError("未找到含 课程总览/ 的课程仓库，请用 --repo 指定路径。")
+
+
+def _extract_fm_sources(fm: str) -> tuple[str, ...]:
+    sources: list[str] = []
+    in_sources = False
+    for line in fm.splitlines():
+        if re.match(r"^sources:\s*(?:\[.*\]|\s*$)", line):
+            in_sources = line.rstrip().endswith(":")
+            continue
+        if in_sources:
+            m = re.match(r"^\s*-\s+(.+)$", line)
+            if m:
+                sources.append(m.group(1).strip().strip("\"'"))
+            elif line.strip() and not line.startswith(" "):
+                in_sources = False
+    return tuple(sources)
 
 
 def _parse_frontmatter(text: str) -> tuple[str, str, tuple[str, ...]]:
@@ -93,23 +114,7 @@ def _parse_frontmatter(text: str) -> tuple[str, str, tuple[str, ...]]:
     date_m = re.search(r"^date:\s*(.+)$", fm, re.M)
     name = name_m.group(1).strip().strip("\"'") if name_m else ""
     date = date_m.group(1).strip().strip("\"'") if date_m else ""
-
-    sources: list[str] = []
-    in_sources = False
-    for line in fm.splitlines():
-        if re.match(r"^sources:\s*\[.*\]\s*$", line):
-            in_sources = False
-            continue
-        if re.match(r"^sources:\s*$", line):
-            in_sources = True
-            continue
-        if in_sources:
-            m = re.match(r"^\s*-\s+(.+)$", line)
-            if m:
-                sources.append(m.group(1).strip().strip("\"'"))
-            elif line.strip() and not line.startswith(" "):
-                in_sources = False
-    return name, date, tuple(sources)
+    return name, date, _extract_fm_sources(fm)
 
 
 def scan_repo_homeworks(repo: Path) -> list[RepoHomework]:
@@ -271,60 +276,77 @@ def _extract_section_tokens(s: str) -> set[str]:
     return tokens
 
 
-def _score_pair(item: ChaoxingItem, hw: RepoHomework) -> tuple[int, str]:
+def _type_incompatible(item: ChaoxingItem, hw: RepoHomework) -> bool:
     if item.course != "未分类" and hw.course != item.course:
-        return 0, ""
-
+        return True
     hw_meta_text = " ".join([hw.stem, hw.name, hw.h1, *hw.sources])
     if "主观题" in item.name and "主观题" not in hw_meta_text:
-        return 0, ""
+        return True
     if "客观题" in item.name and "主观题" in hw_meta_text and "客观题" not in hw_meta_text:
+        return True
+    return "课前预习" in item.name and "课前预习" not in hw_meta_text
+
+
+def _match_by_norm(n_item: str, norm_cands: list[str]) -> tuple[int, str]:
+    if not n_item:
         return 0, ""
-    if "课前预习" in item.name and "课前预习" not in hw_meta_text:
-        return 0, ""
-
-    if len(item.taskref_id) >= 6 and re.search(
-        rf"(?<!\d){re.escape(item.taskref_id)}(?!\d)", hw.raw_text
-    ):
-        return 120, f"taskrefId={item.taskref_id}"
-
-    n_item = _norm_key(item.name)
-    candidates = [hw.stem, hw.name, hw.h1, *hw.sources]
-    norm_cands = [_norm_key(c) for c in candidates if c]
-
-    if n_item and n_item in norm_cands[:3]:
+    if n_item in norm_cands[:3]:
         return 100, "标题精确匹配"
+    if len(n_item) < 3:
+        return 0, ""
+    for idx, nc in enumerate(norm_cands):
+        if len(nc) < 3:
+            continue
+        if n_item == nc:
+            return 95, "sources 精确匹配"
+        if n_item in nc or nc in n_item:
+            return 85, ("标题包含匹配" if idx < 3 else "sources 包含匹配")
+    return 0, ""
 
-    c_item = _core_key(item.name)
-    if n_item and len(n_item) >= 3:
-        for idx, nc in enumerate(norm_cands):
-            if not nc or len(nc) < 3:
-                continue
-            if n_item == nc:
-                return 95, "sources 精确匹配"
-            if n_item in nc or nc in n_item:
-                label = "标题包含匹配" if idx < 3 else "sources 包含匹配"
-                return 85, label
-    if c_item and len(c_item) >= 5:
-        for idx, raw_cand in enumerate(candidates):
-            cc = _core_key(raw_cand)
-            if cc and cc == c_item:
-                label = "标题去括号匹配" if idx < 3 else "sources 去括号匹配"
-                return 90, label
 
+def _match_by_name(item_name: str, candidates: list[str]) -> tuple[int, str]:
+    norm_cands = [_norm_key(c) for c in candidates if c]
+    score, reason = _match_by_norm(_norm_key(item_name), norm_cands)
+    if score:
+        return score, reason
+    c_item = _core_key(item_name)
+    if len(c_item) < 5:
+        return 0, ""
+    for idx, raw_cand in enumerate(candidates):
+        if _core_key(raw_cand) == c_item:
+            return 90, ("标题去括号匹配" if idx < 3 else "sources 去括号匹配")
+    return 0, ""
+
+
+def _match_by_date(item: ChaoxingItem, hw: RepoHomework) -> tuple[int, str]:
     item_dates = _extract_dates(item.name + " " + item.raw_text)
     hw_dates = _extract_dates(" ".join([hw.stem, hw.name]))
     for iy, im, iday in item_dates:
         for hy, hm, hday in hw_dates:
             if im == hm and iday == hday and (iy is None or hy is None or iy == hy):
                 return 80, f"日期匹配 {im:02d}-{iday:02d}"
+    return 0, ""
 
-    itok = _extract_section_tokens(item.name)
-    htok = _extract_section_tokens(" ".join([hw.stem, hw.name, *hw.sources]))
-    overlap = itok & htok
+
+def _score_pair(item: ChaoxingItem, hw: RepoHomework) -> tuple[int, str]:
+    if _type_incompatible(item, hw):
+        return 0, ""
+    if len(item.taskref_id) >= 6 and re.search(
+        rf"(?<!\d){re.escape(item.taskref_id)}(?!\d)", hw.raw_text
+    ):
+        return 120, f"taskrefId={item.taskref_id}"
+    candidates = [hw.stem, hw.name, hw.h1, *hw.sources]
+    name_score, name_reason = _match_by_name(item.name, candidates)
+    if name_score:
+        return name_score, name_reason
+    date_score, date_reason = _match_by_date(item, hw)
+    if date_score:
+        return date_score, date_reason
+    overlap = _extract_section_tokens(item.name) & _extract_section_tokens(
+        " ".join([hw.stem, hw.name, *hw.sources])
+    )
     if overlap:
         return 75, f"编号匹配 {','.join(sorted(overlap))}"
-
     return 0, ""
 
 

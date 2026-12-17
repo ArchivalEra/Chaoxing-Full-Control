@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: uv sync --extra dev
-      - run: uv run ruff check --config pyproject.toml src/ tests/
+      - run: uv run ruff check --config ruff.toml src/ tests/
       - run: uv run pytest -v
       - run: python3 tools/check-license-l2.py --selftest
       - run: python3 tools/check-license-l2.py --base .

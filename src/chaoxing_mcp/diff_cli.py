@@ -81,43 +81,44 @@ def _to_json_payload(
     }
 
 
+def _print_missing(missing: list[MatchResult]) -> None:
+    if not missing:
+        return
+    print("\n=== [MISSING] 学习通有、仓内未建页 ===")
+    for r in missing:
+        rem = f" | {r.item.remaining}" if r.item.remaining else ""
+        tid = f" (taskrefId={r.item.taskref_id})" if r.item.taskref_id else ""
+        print(f"  - [{r.item.course}] {r.item.name} [{r.item.status or '?'}]{rem}{tid}")
+
+
+def _print_pending(pending: list[MatchResult]) -> None:
+    if not pending:
+        return
+    print("\n=== [PENDING_ISSUE] 已建页但仍挂 ## 完成边界 issue ===")
+    for r in pending:
+        assert r.matched is not None
+        iss = ", ".join(f"#{n}" for n in r.matched.issues)
+        wt = "" if r.matched.in_walkthrough else " [未进Walkthrough]"
+        print(f"  - [{r.item.course}] {r.item.name} -> {r.matched.rel_path} (issue {iss}{wt}; {r.reason})")
+
+
 def _print_human(
     results: list[MatchResult], repo_only: list[RepoHomework], args: argparse.Namespace
 ) -> None:
     missing = [r for r in results if r.state == "MISSING"]
     pending = [r for r in results if r.state == "PENDING_ISSUE"]
     covered = [r for r in results if r.state == "COVERED"]
-
     print(
         f"学习通清单 {len(results)} 条：未建页 {len(missing)} | 有未结 issue {len(pending)} | 已收口 {len(covered)} | 仅仓内历史 {len(repo_only)}"
     )
-
-    if missing:
-        print("\n=== [MISSING] 学习通有、仓内未建页 ===")
-        for r in missing:
-            rem = f" | {r.item.remaining}" if r.item.remaining else ""
-            tid = f" (taskrefId={r.item.taskref_id})" if r.item.taskref_id else ""
-            print(f"  - [{r.item.course}] {r.item.name} [{r.item.status or '?'}]{rem}{tid}")
-
-    if pending:
-        print("\n=== [PENDING_ISSUE] 已建页但仍挂 ## 完成边界 issue ===")
-        for r in pending:
-            assert r.matched is not None
-            iss = ", ".join(f"#{n}" for n in r.matched.issues)
-            wt = "" if r.matched.in_walkthrough else " [未进Walkthrough]"
-            print(
-                f"  - [{r.item.course}] {r.item.name} -> {r.matched.rel_path} (issue {iss}{wt}; {r.reason})"
-            )
-
+    _print_missing(missing)
+    _print_pending(pending)
     if not args.missing_only and covered:
         print("\n=== [COVERED] 已收口 ===")
         for r in covered:
             assert r.matched is not None
             wt = "" if r.matched.in_walkthrough else " [未进Walkthrough]"
-            print(
-                f"  - [{r.item.course}] {r.item.name} -> {r.matched.rel_path}{wt} ({r.reason})"
-            )
-
+            print(f"  - [{r.item.course}] {r.item.name} -> {r.matched.rel_path}{wt} ({r.reason})")
     if args.show_repo_only and repo_only:
         print("\n=== [REPO_ONLY] 仅仓内存在（本次 stu-work 未列出） ===")
         for h in repo_only:

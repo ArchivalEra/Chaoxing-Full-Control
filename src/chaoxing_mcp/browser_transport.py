@@ -24,6 +24,20 @@ CHROMIUM_HEADERS: dict[str, str] = {
 _STRIP_REQUEST_HEADERS = frozenset(
     {"host", "content-length", "accept-encoding", "connection"}
 )
+_STRIP_RESPONSE_HEADERS = frozenset(
+    {"content-encoding", "transfer-encoding", "content-length"}
+)
+
+
+def _encode_response_headers(resp) -> list[tuple[bytes, bytes]]:
+    return [
+        (
+            k.encode("latin-1", errors="ignore"),
+            v.encode("utf-8", errors="surrogateescape"),
+        )
+        for k, v in resp.headers.multi_items()
+        if k.lower() not in _STRIP_RESPONSE_HEADERS
+    ]
 
 
 def _forward_headers(request: httpx.Request) -> dict[str, str]:
@@ -84,11 +98,7 @@ class ChromiumAsyncTransport(httpx.AsyncBaseTransport):
         except RequestsError as exc:
             raise httpx.TransportError(str(exc)) from exc
 
-        raw_headers = [
-            (k.encode("latin-1"), v.encode("latin-1"))
-            for k, v in resp.headers.multi_items()
-            if k.lower() not in ("content-encoding", "transfer-encoding", "content-length")
-        ]
+        raw_headers = _encode_response_headers(resp)
         return httpx.Response(
             status_code=resp.status_code,
             headers=raw_headers,
@@ -136,11 +146,7 @@ class ChromiumSyncTransport(httpx.BaseTransport):
         except RequestsError as exc:
             raise httpx.TransportError(str(exc)) from exc
 
-        raw_headers = [
-            (k.encode("latin-1"), v.encode("latin-1"))
-            for k, v in resp.headers.multi_items()
-            if k.lower() not in ("content-encoding", "transfer-encoding", "content-length")
-        ]
+        raw_headers = _encode_response_headers(resp)
         return httpx.Response(
             status_code=resp.status_code,
             headers=raw_headers,

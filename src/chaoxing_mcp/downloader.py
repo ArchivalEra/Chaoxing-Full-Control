@@ -150,26 +150,100 @@ def _resolve_download_dir(
     session: ChaoxingSession, item: dict, subdir: str, preserve_structure: bool
 ) -> Path:
     base_dir = session.settings.download_dir.resolve()
+    dest_dir = base_dir
     if subdir:
         dest_dir = (base_dir / safe_relpath(subdir)).resolve()
     elif preserve_structure:
         raw_parts = [item.get("course_name", ""), item.get("folder_path", "")]
-        sub_segments = [
-            p
-            for raw in raw_parts
-            if raw
-            for p in re.split(r"[\\/]+", str(raw))
-            if p
-        ]
+        sub_segments = [p for raw in raw_parts if raw for p in re.split(r"[\\/]+", str(raw)) if p]
         if sub_segments:
             dest_dir = (base_dir / safe_relpath("/".join(sub_segments))).resolve()
-        else:
-            dest_dir = base_dir
-    else:
-        dest_dir = base_dir
     if dest_dir != base_dir and not dest_dir.is_relative_to(base_dir):
         raise ChaoxingError("目标下载目录超出允许范围。", code=INVALID_INPUT)
     return dest_dir
+
+
+async def _extract_preview_download_url(r: httpx.Response) -> str:
+    buf = bytearray()
+    async for chunk in r.aiter_bytes():
+        buf.extend(chunk)
+        if len(buf) > 2 * 1024 * 1024:
+            raise ChaoxingError("预览页过大，未保存为文件。", code=PARSE_FAILED)
+    soup = BeautifulSoup(buf.decode(r.encoding or "utf-8", "replace"), "html.parser")
+    link = soup.select_one("a.btnDown[href], a[download][href], a#download[href]")
+    if not link:
+        raise ChaoxingError("返回登录/预览 HTML，未找到原文件下载链接；未保存伪文件。", code=PARSE_FAILED)
+    return urljoin(str(r.url), str(link["href"]))
+
+
+def _pick_download_name(filename: str, item: dict, headers: httpx.Headers, media_type: str, resource_id: str) -> str:
+    if filename:
+        return safe_filename(filename)
+    item_name = str(item.get("filename") or "")
+    header_name = _filename_from_headers(headers)
+    if item_name and Path(item_name).suffix:
+        raw_name = item_name
+    elif header_name:
+        raw_name = header_name
+    else:
+        raw_name = item_name or resource_id
+    if not Path(raw_name).suffix:
+        raw_name += _ext_from_content_type(media_type)
+    return safe_filename(raw_name)
+
+
+def _atomic_commit_file(temp_path: Path, target: Path) -> None:
+    if os.name == "nt":
+        os.rename(temp_path, target)
+        return
+    try:
+        os.link(temp_path, target)
+    except OSError as exc:
+        if exc.errno not in (errno.EPERM, errno.EOPNOTSUPP, errno.EXDEV, errno.EINVAL):
+            raise
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(str(target)) from exc
+        os.replace(temp_path, target)
+
+
+def _flush_head_buf(head_buf: bytearray, f, digest) -> None:
+    if _is_html_payload(bytes(head_buf)):
+        raise ChaoxingError("服务器返回 HTML 而非文件，下载已停止。", code=PARSE_FAILED)
+    digest.update(head_buf)
+    f.write(head_buf)
+    head_buf.clear()
+
+
+async def _stream_to_target(
+    r: httpx.Response, target: Path, dest_dir: Path, max_bytes: int, resource_id: str
+) -> dict:
+    size, digest = 0, hashlib.sha256()
+    head_buf, head_checked = bytearray(), False
+    temp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=dest_dir, prefix=".partial-", delete=False) as f:
+            temp_path = Path(f.name)
+            async for chunk in r.aiter_bytes():
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ChaoxingError("文件超过 CHAOXING_MAX_FILE_MB 限制。", code=INVALID_INPUT)
+                if head_checked:
+                    digest.update(chunk)
+                    f.write(chunk)
+                    continue
+                head_buf.extend(chunk)
+                if len(head_buf) >= 512:
+                    _flush_head_buf(head_buf, f, digest)
+                    head_checked = True
+            if not head_checked and head_buf:
+                _flush_head_buf(head_buf, f, digest)
+        if size == 0:
+            raise ChaoxingError("服务器返回空文件。", code=PARSE_FAILED)
+        _atomic_commit_file(temp_path, target)
+    finally:
+        if temp_path:
+            temp_path.unlink(missing_ok=True)
+    return {"path": str(target), "bytes": size, "sha256": digest.hexdigest(), "resource_id": resource_id}
 
 
 async def download_resource(
@@ -181,9 +255,7 @@ async def download_resource(
     on_conflict: str = "error",
 ) -> dict:
     if on_conflict not in ("error", "skip", "rename"):
-        raise ChaoxingError(
-            "on_conflict 必须为 error、skip 或 rename。", code=INVALID_INPUT
-        )
+        raise ChaoxingError("on_conflict 必须为 error、skip 或 rename。", code=INVALID_INPUT)
     await session.load_cookies()
     item = session.resources.get(resource_id)
     if not item:
@@ -195,7 +267,6 @@ async def download_resource(
             hint="重新调用对应的列表或搜索工具获取新的 resource_id 后再下载。",
         )
     dest_dir = _resolve_download_dir(session, item, subdir, preserve_structure)
-
     known_name = filename or str(item.get("filename") or "")
     if on_conflict == "skip" and known_name and Path(known_name).suffix:
         pre_target = dest_dir / safe_filename(known_name)
@@ -207,113 +278,12 @@ async def download_resource(
         async with session.response(url, download=True) as r:
             media_type = r.headers.get("content-type", "").lower()
             if "text/html" in media_type:
-                buf = bytearray()
-                async for chunk in r.aiter_bytes():
-                    buf.extend(chunk)
-                    if len(buf) > 2 * 1024 * 1024:
-                        raise ChaoxingError(
-                            "预览页过大，未保存为文件。", code=PARSE_FAILED
-                        )
-                soup = BeautifulSoup(
-                    buf.decode(r.encoding or "utf-8", "replace"), "html.parser"
-                )
-                link = soup.select_one(
-                    "a.btnDown[href], a[download][href], a#download[href]"
-                )
-                if not link:
-                    raise ChaoxingError(
-                        "返回登录/预览 HTML，未找到原文件下载链接；未保存伪文件。",
-                        code=PARSE_FAILED,
-                    )
-                url = urljoin(str(r.url), str(link["href"]))
+                url = await _extract_preview_download_url(r)
                 continue
-
             dest_dir.mkdir(parents=True, exist_ok=True)
-            header_name = _filename_from_headers(r.headers)
-            if filename:
-                raw_name = filename
-            else:
-                item_name = str(item.get("filename") or "")
-                if item_name and Path(item_name).suffix:
-                    raw_name = item_name
-                elif header_name:
-                    raw_name = header_name
-                else:
-                    raw_name = item_name or resource_id
-                if not Path(raw_name).suffix:
-                    ext = _ext_from_content_type(media_type)
-                    if ext:
-                        raw_name = raw_name + ext
-
-            name = safe_filename(raw_name)
+            name = _pick_download_name(filename, item, r.headers, media_type, resource_id)
             target, skipped = _resolve_conflict_path(dest_dir / name, on_conflict)
             if skipped:
                 return _file_stats(target, resource_id, skipped=True)
-
-            size, digest = 0, hashlib.sha256()
-            head_buf = bytearray()
-            head_checked = False
-            temp_path = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    dir=dest_dir, prefix=".partial-", delete=False
-                ) as f:
-                    temp_path = Path(f.name)
-                    async for chunk in r.aiter_bytes():
-                        size += len(chunk)
-                        if size > session.settings.max_bytes:
-                            raise ChaoxingError(
-                                "文件超过 CHAOXING_MAX_FILE_MB 限制。",
-                                code=INVALID_INPUT,
-                            )
-                        if not head_checked:
-                            head_buf.extend(chunk)
-                            if len(head_buf) >= 512:
-                                if _is_html_payload(bytes(head_buf)):
-                                    raise ChaoxingError(
-                                        "服务器返回 HTML 而非文件，下载已停止。",
-                                        code=PARSE_FAILED,
-                                    )
-                                digest.update(head_buf)
-                                f.write(head_buf)
-                                head_buf.clear()
-                                head_checked = True
-                        else:
-                            digest.update(chunk)
-                            f.write(chunk)
-                    if not head_checked and head_buf:
-                        if _is_html_payload(bytes(head_buf)):
-                            raise ChaoxingError(
-                                "服务器返回 HTML 而非文件，下载已停止。",
-                                code=PARSE_FAILED,
-                            )
-                        digest.update(head_buf)
-                        f.write(head_buf)
-                if size == 0:
-                    raise ChaoxingError("服务器返回空文件。", code=PARSE_FAILED)
-                if os.name == "nt":
-                    os.rename(temp_path, target)
-                else:
-                    try:
-                        os.link(temp_path, target)
-                    except OSError as exc:
-                        if exc.errno not in (
-                            errno.EPERM,
-                            errno.EOPNOTSUPP,
-                            errno.EXDEV,
-                            errno.EINVAL,
-                        ):
-                            raise
-                        if target.exists() or target.is_symlink():
-                            raise FileExistsError(str(target)) from exc
-                        os.replace(temp_path, target)
-            finally:
-                if temp_path:
-                    temp_path.unlink(missing_ok=True)
-            return {
-                "path": str(target),
-                "bytes": size,
-                "sha256": digest.hexdigest(),
-                "resource_id": resource_id,
-            }
+            return await _stream_to_target(r, target, dest_dir, session.settings.max_bytes, resource_id)
     raise ChaoxingError("预览下载链接循环。", code=PARSE_FAILED)

@@ -186,17 +186,15 @@ def _cmd_init(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _cmd_font_build(args: argparse.Namespace, settings: Settings) -> int:
-    font_path = Path(args.font_path)
-    if not font_path.is_file():
-        print(f"找不到字体文件: {font_path}", file=sys.stderr)
-        return 1
-    output = (
-        Path(args.output)
-        if args.output
-        else (settings.cookie_file.parent / "font_table.json")
-    )
+    raw_paths = args.font_path if isinstance(args.font_path, list) else [args.font_path]
+    font_paths = [Path(p) for p in raw_paths]
+    for fp in font_paths:
+        if not fp.is_file():
+            print(f"找不到字体文件: {fp}", file=sys.stderr)
+            return 1
+    output = Path(args.output) if args.output else (settings.cookie_file.parent / "font_table.json")
     try:
-        summary = build_font_table(font_path, output)
+        summary = build_font_table(font_paths[0] if len(font_paths) == 1 else font_paths, output)
     except Exception as exc:
         print(f"生成字体映射表失败: {exc}", file=sys.stderr)
         return 1
@@ -236,9 +234,137 @@ async def _resolve_course_id(client: ChaoxingClient, course: str) -> tuple[str, 
     return matches[0]["courseid"], matches[0]["clazzid"]
 
 
+async def _q_courses(client: ChaoxingClient, args: argparse.Namespace):
+    items = await client.list_courses(keyword=args.keyword, include_ended=args.include_ended)
+    return {"count": len(items), "courses": items}
+
+
+async def _q_materials(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    if args.keyword:
+        return await client.find_course_materials(cid, clid, keyword=args.keyword)
+    return await client.list_course_materials(cid, clid, folder_id=args.folder_id, folder_enc=args.folder_enc)
+
+
+async def _q_chapters(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.list_course_chapters(cid, clid)
+
+
+async def _q_chapter_content(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.get_chapter_content(cid, args.chapter_id, clid)
+
+
+async def _q_works(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.list_course_assignments(cid, clid, status=args.status)
+
+
+async def _q_work_detail(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.get_assignment_detail(
+        cid, args.work_id, clid, only_wrong=args.only_wrong, export_format=args.export
+    )
+
+
+async def _q_all_works(client: ChaoxingClient, args: argparse.Namespace):
+    return await client.list_all_homeworks(course_filter=args.course, status=args.status)
+
+
+async def _q_activities(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.list_course_activities(cid, clid, active_type=args.type or None)
+
+
+async def _q_activity_detail(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.get_activity_detail(cid, args.active_id, clid)
+
+
+async def _q_exams(client: ChaoxingClient, args: argparse.Namespace):
+    if args.done:
+        return await client.list_all_exams_done()
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.list_course_exams(cid, clid)
+
+
+async def _q_notices(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course) if args.course else ("", "")
+    return await client.list_course_notices(cid, clid, keyword=args.keyword, limit=args.limit)
+
+
+async def _q_deadlines(client: ChaoxingClient, args: argparse.Namespace):
+    return await client.list_upcoming_deadlines(days=args.days)
+
+
+async def _q_schedule(client: ChaoxingClient, args: argparse.Namespace):
+    return await client.get_schedule(week=args.week, full=args.full, export_ics=args.ics)
+
+
+async def _q_pan(client: ChaoxingClient, args: argparse.Namespace):
+    return await client.list_pan_files(folder_id=args.folder_id)
+
+
+async def _q_download(client: ChaoxingClient, args: argparse.Namespace):
+    return await client.download(
+        args.resource_id,
+        filename=args.filename,
+        subdir=args.subdir,
+        preserve_structure=args.preserve_structure,
+        on_conflict=args.on_conflict,
+    )
+
+
+async def _q_stats(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.get_course_stats(cid, clid)
+
+
+async def _q_wrong_questions(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.get_course_wrong_questions(
+        cid, clid, keyword=args.keyword, question_type=args.question_type
+    )
+
+
+async def _q_topics(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.list_course_topics(
+        cid, clid, keyword=args.keyword, page=args.page, page_size=args.page_size
+    )
+
+
+async def _q_topic_replies(client: ChaoxingClient, args: argparse.Namespace):
+    cid, clid = await _resolve_course_id(client, args.course)
+    return await client.get_topic_replies(cid, args.topic_uuid, clid)
+
+
+_QUERY_HANDLERS = {
+    "courses": _q_courses,
+    "materials": _q_materials,
+    "chapters": _q_chapters,
+    "chapter-content": _q_chapter_content,
+    "works": _q_works,
+    "work-detail": _q_work_detail,
+    "all-works": _q_all_works,
+    "activities": _q_activities,
+    "activity-detail": _q_activity_detail,
+    "exams": _q_exams,
+    "notices": _q_notices,
+    "deadlines": _q_deadlines,
+    "schedule": _q_schedule,
+    "pan": _q_pan,
+    "download": _q_download,
+    "stats": _q_stats,
+    "wrong-questions": _q_wrong_questions,
+    "topics": _q_topics,
+    "topic-replies": _q_topic_replies,
+}
+
+
 def _cmd_query(args: argparse.Namespace, settings: Settings) -> int:
-    cmd = args.command
-    if cmd == "diff":
+    if args.command == "diff":
         from .diff_cli import main as diff_main
 
         rest = list(args.diff_args or [])
@@ -246,81 +372,9 @@ def _cmd_query(args: argparse.Namespace, settings: Settings) -> int:
             rest.append("--json")
         return diff_main(rest)
 
-    async def _exec(client: ChaoxingClient):
-        if cmd == "courses":
-            items = await client.list_courses(
-                keyword=args.keyword, include_ended=args.include_ended
-            )
-            return {"count": len(items), "courses": items}
-        if cmd == "materials":
-            cid, clid = await _resolve_course_id(client, args.course)
-            if args.keyword:
-                return await client.find_course_materials(cid, clid, keyword=args.keyword)
-            return await client.list_course_materials(
-                cid, clid, folder_id=args.folder_id, folder_enc=args.folder_enc
-            )
-        if cmd == "chapters":
-            cid, clid = await _resolve_course_id(client, args.course)
-            return await client.list_course_chapters(cid, clid)
-        if cmd == "chapter-content":
-            cid, clid = await _resolve_course_id(client, args.course)
-            return await client.get_chapter_content(cid, args.chapter_id, clid)
-        if cmd == "works":
-            cid, clid = await _resolve_course_id(client, args.course)
-            return await client.list_course_assignments(cid, clid, status=args.status)
-        if cmd == "work-detail":
-            cid, clid = await _resolve_course_id(client, args.course)
-            return await client.get_assignment_detail(
-                cid,
-                args.work_id,
-                clid,
-                only_wrong=args.only_wrong,
-                export_format=args.export,
-            )
-        if cmd == "all-works":
-            return await client.list_all_homeworks(
-                course_filter=args.course, status=args.status
-            )
-        if cmd == "activities":
-            cid, clid = await _resolve_course_id(client, args.course)
-            return await client.list_course_activities(
-                cid, clid, active_type=args.type or None
-            )
-        if cmd == "activity-detail":
-            cid, clid = await _resolve_course_id(client, args.course)
-            return await client.get_activity_detail(cid, args.active_id, clid)
-        if cmd == "exams":
-            if args.done:
-                return await client.list_all_exams_done()
-            cid, clid = await _resolve_course_id(client, args.course)
-            return await client.list_course_exams(cid, clid)
-        if cmd == "notices":
-            cid, clid = ("", "")
-            if args.course:
-                cid, clid = await _resolve_course_id(client, args.course)
-            return await client.list_course_notices(
-                cid, clid, keyword=args.keyword, limit=args.limit
-            )
-        if cmd == "deadlines":
-            return await client.list_upcoming_deadlines(days=args.days)
-        if cmd == "schedule":
-            return await client.get_schedule(
-                week=args.week, full=args.full, export_ics=args.ics
-            )
-        if cmd == "pan":
-            return await client.list_pan_files(folder_id=args.folder_id)
-        if cmd == "download":
-            return await client.download(
-                args.resource_id,
-                filename=args.filename,
-                subdir=args.subdir,
-                preserve_structure=args.preserve_structure,
-                on_conflict=args.on_conflict,
-            )
-        return None
-
+    handler = _QUERY_HANDLERS[args.command]
     try:
-        res = asyncio.run(_run_async_call(settings, _exec))
+        res = asyncio.run(_run_async_call(settings, lambda client: handler(client, args)))
     except ChaoxingError as exc:
         if args.json:
             print(json.dumps({"ok": False, "error": str(exc), "code": exc.code}, ensure_ascii=False))
@@ -394,7 +448,7 @@ def build_parser() -> argparse.ArgumentParser:
         "build-table", help="从本地 TTF/TTC 参考字体生成离线解码表"
     )
     p_build.add_argument(
-        "font_path", help="本地参考字体路径（如 思源黑体/NotoSansCJK/宋体 .ttf/.ttc）"
+        "font_path", nargs="+", help="本地参考字体路径（如 NotoSansCJK/DroidSans .ttf/.ttc）"
     )
     p_build.add_argument(
         "-o", "--output", help="输出 JSON 路径（默认 .chaoxing/font_table.json）"
@@ -469,6 +523,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_diff = sub.add_parser("diff", help="比对学习通作业与本地课程仓库")
     p_diff.add_argument("diff_args", nargs=argparse.REMAINDER)
 
+    p_st = sub.add_parser("stats", help="查询课程学习记录与成绩统计")
+    p_st.add_argument("--course", required=True)
+
+    p_wq = sub.add_parser("wrong-questions", help="读取课程错题集")
+    p_wq.add_argument("--course", required=True)
+    p_wq.add_argument("--keyword", default="")
+    p_wq.add_argument("--question-type", type=int, default=-1)
+
+    p_tp = sub.add_parser("topics", help="列出课程讨论区话题")
+    p_tp.add_argument("--course", required=True)
+    p_tp.add_argument("--keyword", default="")
+    p_tp.add_argument("--page", type=int, default=1)
+    p_tp.add_argument("--page-size", type=int, default=20)
+
+    p_tr = sub.add_parser("topic-replies", help="查看讨论话题回复")
+    p_tr.add_argument("--course", required=True)
+    p_tr.add_argument("--topic-uuid", required=True)
+
     return parser
 
 
@@ -489,24 +561,7 @@ def run_cli(argv: list[str] | None = None, settings: Settings | None = None) -> 
         return _cmd_init(args, cfg)
     if args.command == "font" and args.font_command == "build-table":
         return _cmd_font_build(args, cfg)
-    if args.command in (
-        "courses",
-        "materials",
-        "chapters",
-        "chapter-content",
-        "works",
-        "work-detail",
-        "all-works",
-        "activities",
-        "activity-detail",
-        "exams",
-        "notices",
-        "deadlines",
-        "schedule",
-        "pan",
-        "download",
-        "diff",
-    ):
+    if args.command == "diff" or args.command in _QUERY_HANDLERS:
         return _cmd_query(args, cfg)
     parser.print_help()
     return 2

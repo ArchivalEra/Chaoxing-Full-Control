@@ -20,6 +20,12 @@ from .chapters import (
     parse_chapters,
     parse_course_menu,
 )
+from .course_extras import (
+    parse_course_stats,
+    parse_topic_replies,
+    parse_topics_json,
+    parse_wrong_questions_html,
+)
 from .exams import is_safe_exam_review_url, parse_exams_list
 from .materials import is_materials_url, parse_materials, to_open_args, update_query
 from .notices import parse_notices_html, parse_notices_json
@@ -39,6 +45,7 @@ __all__ = [
     "parse_chapter_cards",
     "parse_chapters",
     "parse_course_menu",
+    "parse_course_stats",
     "parse_deadline_iso",
     "parse_exams_list",
     "parse_group_task_html",
@@ -51,6 +58,9 @@ __all__ = [
     "parse_quiz_page",
     "parse_schedule_json",
     "parse_stu_work_list",
+    "parse_topic_replies",
+    "parse_topics_json",
+    "parse_wrong_questions_html",
     "render_schedule_ics",
     "to_open_args",
     "update_query",

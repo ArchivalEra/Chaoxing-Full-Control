@@ -122,6 +122,43 @@ def parse_activities_json(
     return {"recognized": True, "activities": items}
 
 
+def _group_task_title(soup: BeautifulSoup) -> str:
+    for sel in (".task-title", ".details-title", ".title", "h2", "h3"):
+        el = soup.select_one(sel)
+        if el:
+            txt = el.get_text(" ", strip=True)
+            if txt and txt not in ("任务详情", "任务"):
+                return txt
+    return ""
+
+
+def _group_task_desc(soup: BeautifulSoup, lines: list[str]) -> list[str]:
+    desc_parts = [
+        p.get_text(" ", strip=True)
+        for p in soup.select(".task-content p, .details-content p, .con p, .taskDesc p")
+        if p.get_text(" ", strip=True)
+    ]
+    if desc_parts:
+        return desc_parts
+    skip = {"返回", "|", "任务", "任务详情", "展开全部", "提交", "确定", "取消", "删除"}
+    return [ln for ln in lines if ln not in skip][:40]
+
+
+def _group_task_attachments(soup: BeautifulSoup, url: str) -> list[dict]:
+    exts = (".pdf", ".doc", ".ppt", ".xls", ".zip", "ananas", "cldisk")
+    attachments: list[dict] = []
+    for a in soup.select("a[href]"):
+        href = str(a.get("href") or "").strip()
+        if not href or href.startswith(("javascript:", "#")):
+            continue
+        if any(ext in href.lower() for ext in exts):
+            txt = a.get_text(" ", strip=True)
+            attachments.append(
+                {"filename": txt or href.rsplit("/", 1)[-1], "url": urljoin(url, href)}
+            )
+    return attachments
+
+
 def parse_group_task_html(html: str, url: str) -> dict:
     """Parse read-only group task detail page (`taskDetailStu*`)."""
     soup = BeautifulSoup(html, "html.parser")
@@ -132,59 +169,21 @@ def parse_group_task_html(html: str, url: str) -> dict:
     ):
         return {"recognized": False}
 
-    title = ""
-    for sel in (".task-title", ".details-title", ".title", "h2", "h3"):
-        el = soup.select_one(sel)
-        if el:
-            txt = el.get_text(" ", strip=True)
-            if txt and txt not in ("任务详情", "任务"):
-                title = txt
-                break
-
-    # Extract readable main text & group members / scores
     body_text = soup.get_text("\n", strip=True)
-    lines = [re.sub(r"\s+", " ", line).strip() for line in body_text.splitlines()]
-    lines = [line for line in lines if line]
-
-    group_name = ""
-    for line in lines:
-        if re.match(r"^第\s*\d+\s*组", line) or re.match(r"^小组\s*\d+", line):
-            group_name = line
-            break
-
-    score = ""
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in body_text.splitlines() if ln.strip()]
+    group_name = next(
+        (ln for ln in lines if re.match(r"^(?:第\s*\d+\s*组|小组\s*\d+)", ln)), ""
+    )
     m_score = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*分", body_text)
-    if m_score and "个人最终得分" in body_text:
-        score = m_score.group(1)
-
-    desc_parts: list[str] = []
-    for p in soup.select(".task-content p, .details-content p, .con p, .taskDesc p"):
-        t = p.get_text(" ", strip=True)
-        if t:
-            desc_parts.append(t)
-    if not desc_parts:
-        # Clean structural text slice skipping navigation headers
-        skip = {"返回", "|", "任务", "任务详情", "展开全部", "提交", "确定", "取消", "删除"}
-        desc_parts = [ln for ln in lines if ln not in skip][:40]
-
-    images = _extract_imgs(html, url)
-    attachments: list[dict] = []
-    for a in soup.select("a[href]"):
-        href = str(a.get("href") or "").strip()
-        if not href or href.startswith(("javascript:", "#")):
-            continue
-        txt = a.get_text(" ", strip=True)
-        if any(ext in href.lower() for ext in (".pdf", ".doc", ".ppt", ".xls", ".zip", "ananas", "cldisk")):
-            attachments.append({"filename": txt or href.rsplit("/", 1)[-1], "url": urljoin(url, href)})
-
+    score = m_score.group(1) if (m_score and "个人最终得分" in body_text) else ""
     return {
         "recognized": True,
-        "title": title,
+        "title": _group_task_title(soup),
         "group_name": group_name,
         "score": score,
-        "description": "\n".join(desc_parts),
-        "images": images,
-        "attachments": attachments,
+        "description": "\n".join(_group_task_desc(soup, lines)),
+        "images": _extract_imgs(html, url),
+        "attachments": _group_task_attachments(soup, url),
     }
 
 

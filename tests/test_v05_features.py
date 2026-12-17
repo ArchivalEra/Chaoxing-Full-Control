@@ -250,20 +250,27 @@ async def test_notices_course_and_global(make_client):
     assert g_notices["notices"][0]["attachments"][0]["resource_id"]
 
 
+def _deadlines_routes(fail_menu: bool = False) -> tuple[tuple[str, httpx.Response], ...]:
+    menu_resp = httpx.Response(403) if fail_menu else httpx.Response(200, text=_course_menu_html())
+    return (
+        ("backclazzdata", _multi_course_resp()),
+        ("studentcourse", menu_resp),
+        ("/work/list", httpx.Response(200, text=_work_list_html())),
+        ("/exam/list", httpx.Response(200, text=_exam_list_html())),
+    )
+
+
+def _route_request(r: httpx.Request, routes: tuple[tuple[str, httpx.Response], ...]) -> httpx.Response:
+    for pat, resp in routes:
+        if pat in r.url.path:
+            return resp
+    return httpx.Response(404)
+
+
 @pytest.mark.anyio
 async def test_upcoming_deadlines_aggregation_and_auth_fail_fast(make_client):
-    def handler(r: httpx.Request) -> httpx.Response:
-        if "backclazzdata" in r.url.path:
-            return _multi_course_resp()
-        if "studentcourse" in r.url.path:
-            return httpx.Response(200, text=_course_menu_html())
-        if "/work/list" in r.url.path:
-            return httpx.Response(200, text=_work_list_html())
-        if "/exam/list" in r.url.path:
-            return httpx.Response(200, text=_exam_list_html())
-        return httpx.Response(404)
-
-    client = make_client(handler)
+    routes = _deadlines_routes()
+    client = make_client(lambda r: _route_request(r, routes))
     progress_calls: list[tuple[int, int, str]] = []
 
     async def on_progress(cur: int, total: int, msg: str) -> None:
@@ -276,16 +283,7 @@ async def test_upcoming_deadlines_aggregation_and_auth_fail_fast(make_client):
     assert res["undated_count"] == 2  # work 504 + exam 802 (in_progress, no deadline)
     assert len(progress_calls) == 1
 
-    # Auth fail-fast on 403 during deadline scan
-    def auth_fail_handler(r: httpx.Request) -> httpx.Response:
-        if "backclazzdata" in r.url.path:
-            return _multi_course_resp()
-        if "studentcourse" in r.url.path:
-            return httpx.Response(403)
-        return httpx.Response(404)
-
-    client_fail = make_client(auth_fail_handler)
-    stopped = await client_fail.list_upcoming_deadlines(days=7)
-    assert stopped["complete"] is False
-    assert stopped["stopped_early"] is True
+    fail_routes = _deadlines_routes(fail_menu=True)
+    stopped = await make_client(lambda r: _route_request(r, fail_routes)).list_upcoming_deadlines(days=7)
+    assert stopped["complete"] is False and stopped["stopped_early"] is True
     assert isinstance(ChaoxingAuthError("x"), ChaoxingError)

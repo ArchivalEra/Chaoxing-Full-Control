@@ -1,27 +1,27 @@
 {
  "schema": 1,
- "generated": "2026-12-17T21:40:10+0800",
+ "generated": "2026-12-17T22:23:05+0800",
  "_why": "事实台账：每条 = 一个测出来的值 + 复跑命令 + 出处。别手改，跑 zreflect/facts.py。",
  "facts": {
   "mcp_tools": {
-   "value": 25,
+   "value": 29,
    "cmd": "python3 -c \"import re; print(len(re.findall(r'^@mcp\\.tool\\(', open('src/chaoxing_mcp/server.py').read(), re.M)))\"",
    "source": "Registered read-only MCP tool count",
-   "measured_at": "2026-12-17T21:40:10+0800",
+   "measured_at": "2026-12-17T22:23:05+0800",
    "first_seen": "2026-12-17"
   },
   "l2_components": {
    "value": 5,
    "cmd": "python3 -c \"import json; print(len(json.load(open('licenses.json'))['components']))\"",
    "source": "Static-Contract L2 declared components",
-   "measured_at": "2026-12-17T21:40:10+0800",
+   "measured_at": "2026-12-17T22:23:05+0800",
    "first_seen": "2026-12-17"
   },
   "core_seal": {
    "value": "eb77f2450f77a38e7dabcaedbaeef758b748e56e66eff735e7b78f55a9a8e0b0",
    "cmd": "python3 zreflect/trust.py --verify-seal",
    "source": "seal",
-   "measured_at": "2026-12-17T21:40:10+0800",
+   "measured_at": "2026-12-17T22:23:05+0800",
    "first_seen": "2026-12-17",
    "note": "共享核心双层 SHA-256 Merkle 根（由 trust.py --verify-seal 复跑验证）"
   }

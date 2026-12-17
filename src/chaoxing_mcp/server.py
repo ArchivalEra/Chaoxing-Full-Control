@@ -404,6 +404,52 @@ async def list_pan_files(
 
 
 @mcp.tool(annotations=READ_ONLY_NET)
+async def get_course_stats(
+    course_id: Annotated[str, Field(description="课程数字 ID")],
+    class_id: Annotated[str, Field(description="教学班数字 ID")] = "",
+) -> dict:
+    """只读获取课程学习记录与成绩统计（任务点进度/排名、作业/测验/签到/积分/综合成绩）。"""
+    return await call(client.get_course_stats, course_id, class_id)
+
+
+@mcp.tool(annotations=READ_ONLY_NET)
+async def get_course_wrong_questions(
+    course_id: Annotated[str, Field(description="课程数字 ID")],
+    class_id: Annotated[str, Field(description="教学班数字 ID")] = "",
+    keyword: Annotated[str, Field(description="按题干关键词筛选（可选）")] = "",
+    question_type: Annotated[int, Field(description="题型 ID（-1=全部，0=单选，1=多选，2=填空，3=判断，4=简答）")] = -1,
+) -> dict:
+    """只读读取课程「错题集」栏目汇集的全部错题（支持 font-cxsecret 解码）。"""
+    return await call(
+        client.get_course_wrong_questions, course_id, class_id, keyword, question_type
+    )
+
+
+@mcp.tool(annotations=READ_ONLY_NET)
+async def list_course_topics(
+    course_id: Annotated[str, Field(description="课程数字 ID")],
+    class_id: Annotated[str, Field(description="教学班数字 ID")] = "",
+    keyword: Annotated[str, Field(description="搜索关键词（可选）")] = "",
+    page: Annotated[int, Field(ge=1, le=1000, description="页码")] = 1,
+    page_size: Annotated[int, Field(ge=1, le=50, description="每页条数")] = 20,
+) -> dict:
+    """只读列出课程「讨论」区话题（含作者、内容摘要、回复数与点赞数）。"""
+    return await call(
+        client.list_course_topics, course_id, class_id, keyword, page, page_size
+    )
+
+
+@mcp.tool(annotations=READ_ONLY_NET)
+async def get_topic_replies(
+    course_id: Annotated[str, Field(description="课程数字 ID")],
+    topic_uuid: Annotated[str, Field(description="讨论话题 uuid，来自 list_course_topics")],
+    class_id: Annotated[str, Field(description="教学班数字 ID")] = "",
+) -> dict:
+    """只读查看指定讨论话题下的全部回复列表。"""
+    return await call(client.get_topic_replies, course_id, topic_uuid, class_id)
+
+
+@mcp.tool(annotations=READ_ONLY_NET)
 async def list_upcoming_deadlines(
     days: Annotated[int, Field(ge=1, le=365, description="统计未来多少天内的截止任务")] = 14,
     include_exams: Annotated[bool, Field(description="是否同时检查待考/未开始考试")] = True,

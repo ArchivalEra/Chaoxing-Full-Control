@@ -451,50 +451,50 @@ def test_legacy_multiline_answers_and_tf_icons():
     assert q2["correct_answer"] == "错"
 
 
+def _card_probe_response(r, seen_cards: list) -> httpx.Response:
+    cid, num = r.url.params["knowledgeid"], r.url.params["num"]
+    seen_cards.append((cid, num))
+    cards = {
+        "0": '<div class="ans-cc"><p>本章学习导读</p><img src="/img/fig1.png"></div>'
+        '<script>mArg = {"defaults":{"courseid":1,"clazzId":2,"knowledgeid":102,"cpi":3,"ktoken":"k"},'
+        '"attachments":[{"type":"document","jobid":"jdoc","property":{"name":"讲义.pdf","objectid":"objpdf1","size":"1.2MB","type":".pdf"}}]};</script>',
+        "1": '<script>mArg = {"defaults":{"courseid":1,"clazzId":2,"knowledgeid":102,"cpi":3,"ktoken":"k"},'
+        '"attachments":[{"type":"workid","jobid":"jw1","enc":"e1","property":{"module":"work","workid":"w1","title":"第2张卡片测验"}}]};</script>',
+    }
+    return httpx.Response(200, text=cards.get(num, "<div>empty card</div>"))
+
+
+def _make_card_probe_handler(seen_cards: list):
+    routes = (
+        ("backclazzdata", lambda _r: courses_response()),
+        ("studentcourse", lambda _r: httpx.Response(200, text=mooc2_chapters_html())),
+        ("studentstudyAjax", lambda _r: httpx.Response(500)),
+        ("/knowledge/cards", lambda r: _card_probe_response(r, seen_cards)),
+        ("/api/work", lambda _r: httpx.Response(200, text=graded_quiz_html())),
+        ("ueditorupload/read", lambda _r: httpx.Response(200, content=b"%PDF-chapter", headers={"content-type": "application/pdf"})),
+    )
+
+    def handler(r):
+        for pat, fn in routes:
+            if pat in r.url.path:
+                return fn(r)
+        return httpx.Response(404)
+
+    return handler
+
+
 @pytest.mark.anyio
 async def test_card_probing_when_ajax_fails_and_chapter_content_and_files(make_client):
     seen_cards = []
-
-    def handler(r):
-        if "backclazzdata" in r.url.path:
-            return courses_response()
-        if "studentcourse" in r.url.path:
-            return httpx.Response(200, text=mooc2_chapters_html())
-        if "studentstudyAjax" in r.url.path:
-            return httpx.Response(500)
-        if "/knowledge/cards" in r.url.path:
-            cid = r.url.params["knowledgeid"]
-            num = r.url.params["num"]
-            seen_cards.append((cid, num))
-            if num == "0":
-                return httpx.Response(
-                    200,
-                    text='<div class="ans-cc"><p>本章学习导读</p><img src="/img/fig1.png"></div>'
-                    '<script>mArg = {"defaults":{"courseid":1,"clazzId":2,"knowledgeid":102,"cpi":3,"ktoken":"k"},'
-                    '"attachments":[{"type":"document","jobid":"jdoc","property":{"name":"讲义.pdf","objectid":"objpdf1","size":"1.2MB","type":".pdf"}}]};</script>',
-                )
-            if num == "1":
-                return httpx.Response(
-                    200,
-                    text='<script>mArg = {"defaults":{"courseid":1,"clazzId":2,"knowledgeid":102,"cpi":3,"ktoken":"k"},'
-                    '"attachments":[{"type":"workid","jobid":"jw1","enc":"e1","property":{"module":"work","workid":"w1","title":"第2张卡片测验"}}]};</script>',
-                )
-            return httpx.Response(200, text="<div>empty card</div>")
-        if "/api/work" in r.url.path:
-            return httpx.Response(200, text=graded_quiz_html())
-        if "ueditorupload/read" in r.url.path:
-            return httpx.Response(200, content=b"%PDF-chapter", headers={"content-type": "application/pdf"})
-        return httpx.Response(404)
-
-    client = make_client(handler)
+    client = make_client(_make_card_probe_handler(seen_cards))
     quizzes = await client.get_chapter_quizzes("1", "102", "2")
     assert quizzes["quiz_count"] == 1
     assert quizzes["quizzes"][0]["card_index"] == 1
     assert seen_cards == [("102", "0"), ("102", "1"), ("102", "2")]
 
     content = await client.get_chapter_content("1", "102", "2")
-    assert content["attachment_count"] == 1
     att = content["attachments"][0]
+    assert content["attachment_count"] == 1
     assert att["downloadable"] is True and att["filename"] == "讲义.pdf"
     assert content["text_sections"][0]["text"] == "本章学习导读"
     assert content["text_sections"][0]["images"][0]["resource_id"]
@@ -502,7 +502,5 @@ async def test_card_probing_when_ajax_fails_and_chapter_content_and_files(make_c
 
     ch_files = await client.find_course_chapter_files("1", "2", keyword=".pdf", chapter_ids=["102"])
     assert ch_files["matched_files"] == 1
-    rid = ch_files["files"][0]["resource_id"]
-    dl = await client.download(rid, preserve_structure=True)
-    assert "中国近现代史纲要" in dl["path"]
-    assert "1.2 测验" in dl["path"]
+    dl = await client.download(ch_files["files"][0]["resource_id"], preserve_structure=True)
+    assert "中国近现代史纲要" in dl["path"] and "1.2 测验" in dl["path"]

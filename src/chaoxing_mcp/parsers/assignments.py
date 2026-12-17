@@ -85,6 +85,75 @@ def _extract_detail_url(node: Tag, base_url: str) -> str:
     return ""
 
 
+def _extract_row_status(row: Tag) -> str:
+    status_el = row.select_one(".status, .workStatus, .state, .fr.state, .pt5")
+    if status_el and status_el.get_text(" ", strip=True):
+        return status_el.get_text(" ", strip=True)
+    keywords = ("未交", "未提交", "已交", "已提交", "批阅", "打回", "过期", "截止", "查看")
+    for sp in row.select("span"):
+        st = sp.get_text(" ", strip=True)
+        if any(k in st for k in keywords):
+            return st
+    return ""
+
+
+def _extract_row_score(row: Tag) -> str:
+    score_el = row.select_one(".score, .fs, .mark_score")
+    if score_el and score_el.get_text(" ", strip=True):
+        return score_el.get_text(" ", strip=True)
+    m_sc = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*分", row.get_text(" ", strip=True))
+    return m_sc.group(1) if m_sc else ""
+
+
+def _extract_row_deadline(row: Tag, now: datetime | None) -> str:
+    for node in row.select(".time, .deadline, .fr, span, p"):
+        t = node.get_text(" ", strip=True)
+        if (any(k in t for k in ("剩余", "截止", "时间")) or _ABS_DT_RE.search(t)) and (
+            parse_deadline_iso(t, now=now) or "剩余" in t or "截止" in t
+        ):
+            return t
+    full_text = row.get_text(" ", strip=True)
+    m_rel = _REL_DT_RE.search(full_text)
+    if m_rel:
+        return m_rel.group(0)
+    m_abs = _ABS_DT_RE.search(full_text)
+    return m_abs.group(0) if m_abs else ""
+
+
+def _parse_assignment_row(row: Tag, idx: int, base_url: str, now: datetime | None) -> dict | None:
+    title_el = row.select_one(
+        ".mark_name, .overHidden2, p.title, .title, h3, a[title], .titTxt a, p"
+    )
+    title = (
+        str(title_el.get("title") or title_el.get_text(" ", strip=True))
+        if title_el
+        else ""
+    ).strip()
+    if not title:
+        return None
+    detail_url = _extract_detail_url(row, base_url)
+    query = {k.lower(): v[0] for k, v in parse_qs(urlsplit(detail_url).query).items()}
+    work_id = (
+        str(row.get("data-workid") or row.get("workid") or "").strip()
+        or query.get("workid", "")
+        or query.get("id", "")
+        or hashlib.sha256((detail_url or f"{idx}:{title}").encode("utf-8")).hexdigest()[:12]
+    )
+    raw_status = _extract_row_status(row)
+    score = _extract_row_score(row)
+    deadline = _extract_row_deadline(row, now)
+    return {
+        "work_id": work_id,
+        "title": title,
+        "status": _normalize_assignment_status(raw_status, has_score=bool(score)),
+        "raw_status": raw_status,
+        "score": score,
+        "deadline": deadline,
+        "deadline_iso": parse_deadline_iso(deadline, now=now),
+        "detail_url": detail_url,
+    }
+
+
 def parse_assignments_list(
     html: str, url: str, now: datetime | None = None
 ) -> dict:
@@ -98,83 +167,11 @@ def parse_assignments_list(
 
     items: list[dict] = []
     seen_ids: set[str] = set()
-
     for idx, row in enumerate(rows, 1):
-        detail_url = _extract_detail_url(row, url)
-        title_el = row.select_one(
-            ".mark_name, .overHidden2, p.title, .title, h3, a[title], .titTxt a, p"
-        )
-        title = (
-            str(title_el.get("title") or title_el.get_text(" ", strip=True))
-            if title_el
-            else ""
-        ).strip()
-        if not title:
-            continue
-
-        query = {k.lower(): v[0] for k, v in parse_qs(urlsplit(detail_url).query).items()}
-        work_id = (
-            str(row.get("data-workid") or row.get("workid") or "").strip()
-            or query.get("workid", "")
-            or query.get("id", "")
-        )
-        if not work_id:
-            seed = detail_url or f"{idx}:{title}"
-            work_id = hashlib.sha256(seed.encode("utf-8")).hexdigest()[:12]
-        if work_id in seen_ids:
-            continue
-        seen_ids.add(work_id)
-
-        status_el = row.select_one(".status, .workStatus, .state, .fr.state, .pt5")
-        raw_status = status_el.get_text(" ", strip=True) if status_el else ""
-        if not raw_status:
-            for sp in row.select("span"):
-                st = sp.get_text(" ", strip=True)
-                if any(
-                    k in st
-                    for k in ("未交", "未提交", "已交", "已提交", "批阅", "打回", "过期", "截止", "查看")
-                ):
-                    raw_status = st
-                    break
-
-        score_el = row.select_one(".score, .fs, .mark_score")
-        score = score_el.get_text(" ", strip=True) if score_el else ""
-        if not score:
-            m_sc = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*分", row.get_text(" ", strip=True))
-            if m_sc:
-                score = m_sc.group(1)
-
-        deadline = ""
-        for node in row.select(".time, .deadline, .fr, span, p"):
-            t = node.get_text(" ", strip=True)
-            if any(k in t for k in ("剩余", "截止", "时间")) or _ABS_DT_RE.search(t):
-                if parse_deadline_iso(t, now=now) or "剩余" in t or "截止" in t:
-                    deadline = t
-                    break
-        if not deadline:
-            full_text = row.get_text(" ", strip=True)
-            m_abs = _ABS_DT_RE.search(full_text)
-            m_rel = _REL_DT_RE.search(full_text)
-            if m_rel:
-                deadline = m_rel.group(0)
-            elif m_abs:
-                deadline = m_abs.group(0)
-
-        deadline_iso = parse_deadline_iso(deadline, now=now)
-        status = _normalize_assignment_status(raw_status, has_score=bool(score))
-
-        items.append(
-            {
-                "work_id": work_id,
-                "title": title,
-                "status": status,
-                "raw_status": raw_status,
-                "score": score,
-                "deadline": deadline,
-                "deadline_iso": deadline_iso,
-                "detail_url": detail_url,
-            }
-        )
+        item = _parse_assignment_row(row, idx, url, now)
+        if item and item["work_id"] not in seen_ids:
+            seen_ids.add(item["work_id"])
+            items.append(item)
 
     recognized = bool(
         items
@@ -183,11 +180,7 @@ def parse_assignments_list(
         )
         or any(k in html for k in ("暂无作业", "没有作业"))
     )
-
-    return {
-        "recognized": recognized,
-        "assignments": items,
-    }
+    return {"recognized": recognized, "assignments": items}
 
 
 def parse_stu_work_list(

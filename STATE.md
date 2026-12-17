@@ -9,9 +9,9 @@
 
 | key | value | measured at | replay cmd |
 |---|---|---|---|
-| `core_seal` | `eb77f2450f77a38e...` | 2026-12-17T21:40:10+0800 | `python3 zreflect/trust.py --verify-seal` |
-| `l2_components` | **5** | 2026-12-17T21:40:10+0800 | `python3 -c "import json; print(len(json.load(open('licenses.json'))['components']))"` |
-| `mcp_tools` | **25** | 2026-12-17T21:40:10+0800 | `python3 -c "import re; print(len(re.findall(r'^@mcp\.tool\(', open('src/chaoxing_mcp/server.py').read(), re.M)))"` |
+| `core_seal` | `eb77f2450f77a38e...` | 2026-12-17T22:23:05+0800 | `python3 zreflect/trust.py --verify-seal` |
+| `l2_components` | **5** | 2026-12-17T22:23:05+0800 | `python3 -c "import json; print(len(json.load(open('licenses.json'))['components']))"` |
+| `mcp_tools` | **29** | 2026-12-17T22:23:05+0800 | `python3 -c "import re; print(len(re.findall(r'^@mcp\.tool\(', open('src/chaoxing_mcp/server.py').read(), re.M)))"` |
 
 3 facts.
 <!-- /AUTO:FACTS -->

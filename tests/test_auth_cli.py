@@ -133,25 +133,23 @@ def test_inspect_cookie_file_states(tmp_path):
     assert ok["missing_recommended"] == ["_d", "vc3"]
 
 
-def test_qr_login_saves_cookies_and_cleans_temp_qr(tmp_path):
-    png = _make_test_png([[(0, 0, 0), (255, 255, 255)], [(255, 255, 255), (0, 0, 0)]])
+def _make_qr_save_handler(png: bytes):
     polls = {"count": 0}
+    status_seq = [
+        {"mes": "未登录", "type": "3", "status": False},
+        {"mes": "已扫描", "type": "4", "status": False},
+    ]
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/login":
-            return httpx.Response(
-                200,
-                text='<input id="uuid" value="u123"><input id="enc" value="e456">',
-            )
+            return httpx.Response(200, text='<input id="uuid" value="u123"><input id="enc" value="e456">')
         if request.url.path == "/createqr":
             assert request.url.params["uuid"] == "u123"
             return httpx.Response(200, content=png, headers={"content-type": "image/png"})
         if request.url.path == "/getauthstatus":
             polls["count"] += 1
-            if polls["count"] == 1:
-                return httpx.Response(200, json={"mes": "未登录", "type": "3", "status": False})
-            if polls["count"] == 2:
-                return httpx.Response(200, json={"mes": "已扫描", "type": "4", "status": False})
+            if polls["count"] <= len(status_seq):
+                return httpx.Response(200, json=status_seq[polls["count"] - 1])
             return httpx.Response(
                 200,
                 json={"mes": "验证通过", "status": True},
@@ -164,21 +162,23 @@ def test_qr_login_saves_cookies_and_cleans_temp_qr(tmp_path):
             return httpx.Response(200, text="<html>个人中心</html>")
         return httpx.Response(404)
 
+    return handler
+
+
+def test_qr_login_saves_cookies_and_cleans_temp_qr(tmp_path):
+    png = _make_test_png([[(0, 0, 0), (255, 255, 255)], [(255, 255, 255), (0, 0, 0)]])
     cookie_file = tmp_path / ".chaoxing" / "cookies.json"
     cookie_file.parent.mkdir(parents=True, exist_ok=True)
-    stale_1 = cookie_file.parent / "login_qr.png"
-    stale_2 = cookie_file.parent / "login_qr_old123.png"
+    for stale in ("login_qr.png", "login_qr_old123.png"):
+        (cookie_file.parent / stale).write_bytes(b"old")
     unrelated = cookie_file.parent / "font_table.json"
-    stale_1.write_bytes(b"old1")
-    stale_2.write_bytes(b"old2")
     unrelated.write_text("{}", encoding="utf-8")
 
-    out = io.StringIO()
     res = qr_login(
         cookie_file=cookie_file,
-        transport=httpx.MockTransport(handler),
+        transport=httpx.MockTransport(_make_qr_save_handler(png)),
         poll_interval=0,
-        out=out,
+        out=io.StringIO(),
         open_window=False,
     )
     assert res["cookie_count"] == 2
@@ -209,6 +209,19 @@ def test_cleanup_expired_qr_files_preserves_cookies(tmp_path):
     assert not extra.exists()
 
 
+def _make_qr_static_handler(png: bytes, auth_json: dict, headers=None, fallback_status: int = 404):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/login":
+            return httpx.Response(200, text='<input id="uuid" value="u1"><input id="enc" value="e1">')
+        if request.url.path == "/createqr":
+            return httpx.Response(200, content=png, headers={"content-type": "image/png"})
+        if request.url.path == "/getauthstatus":
+            return httpx.Response(200, json=auth_json, headers=headers)
+        return httpx.Response(fallback_status, text="ok" if fallback_status == 200 else "")
+
+    return handler
+
+
 def test_qr_login_window_lifecycle_expiry_and_keep_qr(tmp_path, monkeypatch):
     png = _make_test_png([[(0, 0, 0), (255, 255, 255)], [(255, 255, 255), (0, 0, 0)]])
     events = {"opened": 0, "closed": 0}
@@ -219,64 +232,26 @@ def test_qr_login_window_lifecycle_expiry_and_keep_qr(tmp_path, monkeypatch):
 
     def fake_open(qr_path, qr_bytes):
         events["opened"] += 1
-        assert qr_path.is_file()
-        assert qr_bytes == png
+        assert qr_path.is_file() and qr_bytes == png
         return FakeWindow()
 
     monkeypatch.setattr(auth_mod, "_open_qr_window", fake_open)
-
-    # 1. Expired QR closes window AND cleans up the expired QR file
-    def expired_handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/login":
-            return httpx.Response(200, text='<input id="uuid" value="uexp"><input id="enc" value="e1">')
-        if request.url.path == "/createqr":
-            return httpx.Response(200, content=png, headers={"content-type": "image/png"})
-        if request.url.path == "/getauthstatus":
-            return httpx.Response(200, json={"mes": "二维码已失效", "type": "2", "status": False})
-        return httpx.Response(404)
-
     cookie_file = tmp_path / ".chaoxing" / "cookies.json"
+    expired_handler = _make_qr_static_handler(png, {"mes": "二维码已失效", "type": "2", "status": False})
     with pytest.raises(TimeoutError, match="失效"):
-        qr_login(
-            cookie_file=cookie_file,
-            transport=httpx.MockTransport(expired_handler),
-            poll_interval=0,
-            out=io.StringIO(),
-            open_window=True,
-        )
+        qr_login(cookie_file=cookie_file, transport=httpx.MockTransport(expired_handler), poll_interval=0, out=io.StringIO(), open_window=True)
     assert events == {"opened": 1, "closed": 1}
     assert not list(cookie_file.parent.glob("login_qr*.png"))
 
-    # 2. keep_qr=True with explicit qr_output preserves explicit file while cleaning stale files
     stale = cookie_file.parent / "login_qr_stale.png"
     stale.write_bytes(b"stale")
     explicit_qr = cookie_file.parent / "login_qr_keep.png"
-
-    def ok_handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/login":
-            return httpx.Response(200, text='<input id="uuid" value="uok"><input id="enc" value="e2">')
-        if request.url.path == "/createqr":
-            return httpx.Response(200, content=png, headers={"content-type": "image/png"})
-        if request.url.path == "/getauthstatus":
-            return httpx.Response(
-                200,
-                json={"mes": "验证通过", "status": True},
-                headers=[("set-cookie", "_uid=999; Domain=.chaoxing.com; Path=/")],
-            )
-        return httpx.Response(200, text="ok")
-
-    qr_login(
-        cookie_file=cookie_file,
-        qr_output=explicit_qr,
-        transport=httpx.MockTransport(ok_handler),
-        poll_interval=0,
-        out=io.StringIO(),
-        open_window=True,
-        keep_qr=True,
+    ok_handler = _make_qr_static_handler(
+        png, {"mes": "验证通过", "status": True}, headers=[("set-cookie", "_uid=999; Domain=.chaoxing.com; Path=/")], fallback_status=200
     )
+    qr_login(cookie_file=cookie_file, qr_output=explicit_qr, transport=httpx.MockTransport(ok_handler), poll_interval=0, out=io.StringIO(), open_window=True, keep_qr=True)
     assert events == {"opened": 2, "closed": 2}
-    assert not stale.exists()
-    assert explicit_qr.is_file()
+    assert not stale.exists() and explicit_qr.is_file()
 
 
 def test_open_qr_window_headless_returns_none(tmp_path, monkeypatch):

@@ -1,292 +1,185 @@
-"""Synthetic unit tests for v0.6 Chaoxing-Full-Control capabilities."""
-
-from __future__ import annotations
-
-import asyncio
+import io
+import json
 from pathlib import Path
 
 import httpx
+import pytest
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 
-from chaoxing_mcp.cli import run_cli
-from chaoxing_mcp.client import ChaoxingClient
-from chaoxing_mcp.config import Settings
-from chaoxing_mcp.parsers.activities import (
-    parse_activities_json,
-    parse_group_task_html,
-    parse_inclass_quiz_json,
-    parse_pan_files_json,
-    parse_schedule_json,
-    render_schedule_ics,
-)
-from chaoxing_mcp.parsers.assignments import parse_stu_work_list
-from chaoxing_mcp.parsers.exams import parse_exams_list
-from chaoxing_mcp.parsers.quizzes import parse_quiz_page
-from chaoxing_mcp.repo_diff import (
-    diff_homeworks,
-    parse_chaoxing_item,
-    scan_repo_homeworks,
+from chaoxing_mcp import cli as cli_mod
+from chaoxing_mcp.browser_transport import _encode_response_headers
+from chaoxing_mcp.font_decoder import FontDecoder, _extract_contour_bboxes
+from chaoxing_mcp.parsers.chapters import parse_chapters
+from chaoxing_mcp.parsers.course_extras import (
+    parse_course_stats,
+    parse_topic_replies,
+    parse_topics_json,
+    parse_wrong_questions_html,
 )
 
 
-def test_parse_dowork_questionli_with_outer_fanyamarking_wrapper():
-    html = """
-    <html><head><title>作业作答</title></head><body>
-    <div class="fanyaMarking TiMu" id="fanyaMarking">
-      <div class="padBom20 detailsHead">
-        <h2 class="mark_title">测试作业</h2>
-        <div class="infoHead"><span>题量: 1</span><span>满分: 100</span></div>
-      </div>
-      <div class="mark_table padTop20 ans-cc">
-        <div class="questionLi singleQuesId" data="1001" id="question1001">
-          <h3 class="mark_name">1. <span class="colorShallow">(多选题, 15分)</span>
-            <p>同步发电机并联条件（ ）。</p>
-          </h3>
-          <div class="stem_answer qtDetail">
-            <div class="clearfix answerBg">
-              <span class="num_option_dx fl" data="D">A</span>
-              <div class="fl answer_p"><p>相序相同</p></div>
-            </div>
-            <div class="clearfix answerBg">
-              <span class="num_option_dx fl" data="B">B</span>
-              <div class="fl answer_p"><p>频率相等<img src="https://p.ananas.chaoxing.com/star3/origin/demo.png"/></p></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div></body></html>
-    """
-    res = parse_quiz_page(html, "https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork")
-    assert res["recognized"] is True
-    assert len(res["questions"]) == 1
-    q = res["questions"][0]
-    assert q["type"] == "多选题"
-    assert "同步发电机并联条件" in q["stem"]
-    assert q["options"] == [
-        {"label": "A", "text": "相序相同"},
-        {"label": "B", "text": "频率相等"},
-    ]
-    assert q["images"] == ["https://p.ananas.chaoxing.com/star3/origin/demo.png"]
+class _DummyResp:
+    def __init__(self, items: list[tuple[str, str]]) -> None:
+        self.headers = self
+        self._items = items
+
+    def multi_items(self) -> list[tuple[str, str]]:
+        return self._items
 
 
-def test_parse_mobile_select_work_question_yipiyue():
-    html = """
-    <div class="singleQuesId" data="2001">
-      <div class="stemDiv">
-        1.<span class="stemGray">(单选题，12.5 分)</span>
-        <div class="qtContent"><p>异步电机调速方法有哪些？</p></div>
-      </div>
-      <div class="optionDiv">
-        <div class="optionCon">
-          <span class="wrIcon"></span>
-          <div class="qtDetail">A.<p>选项甲</p></div>
-        </div>
-        <div class="optionCon">
-          <span class="wrIcon"><img src="//mooc1-api.chaoxing.com/mooc-ans/images/work/phone/right_v1.png"/></span>
-          <div class="qtDetail">B.<p>选项乙</p></div>
-        </div>
-      </div>
-      <div class="answerDiv">
-        <div class="answerPtit">
-          <span>我的答案：<span class="greenColor stuAnswerContent">B</span></span>
-          <span>得<span class="font40">12.5</span>分</span>
-        </div>
-      </div>
-    </div>
-    """
-    res = parse_quiz_page(
-        html,
-        "https://mooc1-api.chaoxing.com/mooc-ans/work/phone/selectWorkQuestionYiPiYue",
+def test_encode_response_headers_handles_utf8_filename():
+    resp = _DummyResp(
+        [
+            ("Content-Type", "application/octet-stream"),
+            ("Content-Length", "123"),
+            ("Content-Disposition", 'attachment; filename="第1章讲义.pdf"'),
+        ]
     )
-    assert res["recognized"] is True
-    assert len(res["questions"]) == 1
-    q = res["questions"][0]
-    assert q["type"] == "单选题"
-    assert q["my_answer"] == "B"
-    assert q["correct_answer"] == "B"
-    assert q["score"] == "12.5"
-    assert len(q["options"]) == 2
+    encoded = _encode_response_headers(resp)
+    names = [k for k, _ in encoded]
+    assert b"Content-Length" not in names
+    disp = dict(encoded)[b"Content-Disposition"].decode("utf-8")
+    assert "第1章讲义.pdf" in disp
 
 
-def test_parse_stu_work_and_repo_diff(tmp_path: Path):
-    sw_html = """
-    <ul>
-      <li data="https://mooc1-api.chaoxing.com/mooc-ans/android/mtaskmsgspecial?taskrefId=999001&courseId=101&clazzId=202&enc_task=abc">
-        <div aria-label="作业名称4.1 同步电机（客观题）作业状态未提交所属课程电机学剩余剩余27小时">
-          <p>4.1 同步电机（客观题）</p>
-        </div>
-      </li>
-      <li data="https://mooc1-api.chaoxing.com/mooc-ans/android/mtaskmsgspecial?taskrefId=999002&courseId=101&clazzId=202&enc_task=def">
-        <div aria-label="作业名称3.2 异步起动（客观题）作业状态已完成所属课程电机学">
-          <p>3.2 异步起动（客观题）</p>
-        </div>
-      </li>
-    </ul>
-    """
-    parsed = parse_stu_work_list(sw_html)
+def test_parse_chapters_accepts_empty_fanya_chapter_container():
+    html = '<html><body><div class="fanyaChapter" id="fanyaChapter"><div class="chapter_head"></div></div></body></html>'
+    parsed = parse_chapters(html, "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/studentcourse")
     assert parsed["recognized"] is True
-    assert len(parsed["items"]) == 2
-    assert parsed["items"][0]["taskref_id"] == "999001"
-    assert parsed["items"][0]["status"] == "unsubmitted"
-
-    repo = tmp_path / "repo"
-    hw_dir = repo / "课程总览" / "电机学" / "作业"
-    hw_dir.mkdir(parents=True)
-    (hw_dir / "3.2异步起动.md").write_text(
-        "---\nname: 3.2 异步起动（客观题）\ndate: 2026-12-03\n---\n# 3.2 异步起动\ntaskrefId: 999002\n",
-        encoding="utf-8",
-    )
-    repo_hws = scan_repo_homeworks(repo)
-    items = [parse_chaoxing_item(it) for it in parsed["items"]]
-    results, repo_only = diff_homeworks(items, repo_hws)
-    assert not repo_only
-    states = {r.item.taskref_id: r.state for r in results}
-    assert states["999001"] == "MISSING"
-    assert states["999002"] == "COVERED"
+    assert parsed["chapters"] == []
 
 
-def test_parse_activities_schedule_ics_and_pan():
-    acts = parse_activities_json(
-        {
-            "result": 1,
-            "data": {
-                "activeList": [
-                    {"id": 1001, "type": 35, "nameOne": "实验分组任务", "status": 1},
-                    {"id": 1002, "type": 42, "nameOne": "随堂测验", "status": 2},
-                ]
-            },
-        }
-    )
-    assert len(acts["activities"]) == 2
-    assert acts["activities"][0]["type_name"] == "分组任务"
-
-    gt = parse_group_task_html(
-        "<html><head><title>学生收到分组任务</title></head><body>第4组\n<div class='task-content'><p>提交PDF报告</p></div></body></html>",
-        "https://mobilelearn.chaoxing.com/page/renwuNew/stu/taskDetailStuForAnswer_new",
-    )
-    assert gt["recognized"] is True
-    assert gt["group_name"] == "第4组"
-    assert "提交PDF报告" in gt["description"]
-
-    qz = parse_inclass_quiz_json(
-        {
-            "result": 1,
-            "data": {
-                "name": "课堂测验1",
-                "questionlist": [
-                    {
-                        "id": 55,
-                        "type": 0,
-                        "content": "<p>题干</p>",
-                        "options": '[{"name":"A","content":"<p>对</p>"}]',
-                        "studentAnswer": "A",
-                        "rightAnswer": "A",
-                        "score": "5",
-                    }
-                ],
-            },
-        }
-    )
-    assert qz["question_count"] == 1
-    assert qz["questions"][0]["options"][0]["text"] == "对"
-
-    sch = parse_schedule_json(
-        {
-            "result": 1,
-            "data": {
-                "curriculum": {
-                    "currentWeek": 14,
-                    "firstWeekDateReal": 1789315200000,
-                    "lessonTimeConfigArray": ["8:00-8:50", "9:00-9:50"],
-                },
-                "lessonArray": [
-                    {
-                        "lessonId": "L1",
-                        "name": "电机学",
-                        "teacherName": "彭老师",
-                        "location": "博学楼",
-                        "dayOfWeek": 4,
-                        "beginNumber": 1,
-                        "length": 2,
-                        "weeks": "14",
-                    }
-                ],
-            },
-        }
-    )
-    assert sch["lesson_count"] if "lesson_count" in sch else len(sch["lessons"]) == 1
-    ics = render_schedule_ics(sch["lessons"], sch["curriculum"])
-    assert "BEGIN:VCALENDAR" in ics and "SUMMARY:电机学" in ics
-
-    pan = parse_pan_files_json(
-        {"list": [{"id": "1", "isfile": True, "name": "笔记.pdf", "filesize": 1024}]}
-    )
-    assert pan["items"][0]["kind"] == "file"
+def _make_rect_font_bytes(codepoints: dict[int, list[tuple[int, int, int, int]]]) -> bytes:
+    names = [".notdef"] + [f"g{cp:x}" for cp in codepoints]
+    fb = FontBuilder(1000, isTTF=True)
+    fb.setupGlyphOrder(names)
+    fb.setupCharacterMap(dict(zip(codepoints, names[1:], strict=True)))
+    glyphs = {".notdef": TTGlyphPen(None).glyph()}
+    for cp, rects in codepoints.items():
+        pen = TTGlyphPen(None)
+        for x0, y0, x1, y1 in rects:
+            pen.moveTo((x0, y0))
+            pen.lineTo((x1, y0))
+            pen.lineTo((x1, y1))
+            pen.lineTo((x0, y1))
+            pen.closePath()
+        glyphs[f"g{cp:x}"] = pen.glyph()
+    fb.setupGlyf(glyphs)
+    fb.setupHorizontalMetrics(dict.fromkeys(names, (1000, 0)))
+    fb.setupHorizontalHeader(ascent=850, descent=-150)
+    fb.setupNameTable({"familyName": "TestFont", "styleName": "Regular"})
+    fb.setupOS2()
+    fb.setupPost()
+    buf = io.BytesIO()
+    fb.font.save(buf)
+    return buf.getvalue()
 
 
-def test_parse_examlist_status3_and_client_fallbacks(tmp_path: Path):
-    ex = parse_exams_list(
-        '<table><tr class="dataTr"><td>1</td><td>期中测试</td><td>2026-11-13 10:00</td><td>80</td><td>-</td><td>已批阅</td><td>查看</td><td>88</td><td>在线</td></tr></table>',
-        "https://mooc1-api.chaoxing.com/exam-ans/exam/test/examcode/examlist?status=3",
-    )
-    assert ex["recognized"] is True
-    assert ex["exams"][0]["title"] == "期中测试"
-    assert ex["exams"][0]["score"] == "88"
+def test_font_decoder_chamfer_rescues_contour_sort_flip(tmp_path: Path):
+    ref_rects = [(552, -69, 961, 372), (552, 402, 952, 837)]
+    obf_rects = [(551, 401, 949, 833), (552, -66, 958, 371)]
+    ref_bytes = _make_rect_font_bytes({ord("能"): ref_rects})
+    obf_bytes = _make_rect_font_bytes({0x5AE3: obf_rects})
 
-    cookie_file = tmp_path / "cookies.json"
-    cookie_file.write_text(
-        '[{"name":"_uid","value":"123","domain":".chaoxing.com"}]',
-        encoding="utf-8",
-    )
+    from fontTools.ttLib import TTFont
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        u = str(request.url)
-        if "backclazzdata" in u:
+    with TTFont(io.BytesIO(ref_bytes)) as rf:
+        ref_boxes = _extract_contour_bboxes(rf.getGlyphSet(), "g80fd", 1.0)
+    tbl = {"version": 2, "raw_md5": {}, "contour_sha256": {}, "contour_bboxes": {"2": [["能", ref_boxes]]}}
+    tbl_path = tmp_path / "font_table.json"
+    tbl_path.write_text(json.dumps(tbl, ensure_ascii=False), encoding="utf-8")
+
+    decoder = FontDecoder(table_path=tbl_path)
+    cmap, obf_set = decoder.build_char_map(obf_bytes)
+    assert cmap == {chr(0x5AE3): "能"}
+    assert chr(0x5AE3) in obf_set
+
+
+@pytest.mark.anyio
+async def test_chapters_do_not_clobber_work_enc_and_skip_bare_menu_links(make_client):
+    work_urls: list[str] = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        if "backclazzdata" in r.url.path:
             return httpx.Response(
                 200,
-                json={
-                    "channelList": [
-                        {
-                            "content": {
-                                "id": 200,
-                                "cpi": 300,
-                                "course": {
-                                    "data": [{"id": 100, "name": "电机学", "teacherfactor": "彭"}]
-                                },
-                            }
-                        }
-                    ]
-                },
+                json={"channelList": [{"content": {"id": 20, "cpi": 30, "state": 0, "roletype": 3, "course": {"data": [{"id": 10, "name": "电机学"}]}}}]},
             )
-        if "getNoticeList" in u:
+        if "stucoursemiddle" in r.url.path:
+            return httpx.Response(200, text='<input type="hidden" name="workEnc" value="wenc999"><input type="hidden" name="enc" value="old999">')
+        if "studentcourse" in r.url.path:
             return httpx.Response(
                 200,
-                json={
-                    "result": 1,
-                    "notices": {"list": [{"title": "电机学实验通知", "content": "12.25机房", "createrName": "浦"}]},
-                },
+                text='<a data-url="/mooc2/work/list"></a><div class="fanyaChapter" id="fanyaChapter"></div>',
             )
+        if "/work/list" in r.url.path:
+            work_urls.append(str(r.url))
+            return httpx.Response(200, text='<div class="bottomList"><ul></ul></div>')
         return httpx.Response(404)
 
-    async def run():
-        client = ChaoxingClient(
-            Settings(cookie_file=cookie_file, request_delay_ms=0),
-            transport=httpx.MockTransport(handler),
-        )
-        try:
-            res = await client.list_course_notices("100", "200")
-            assert res["scope"] == "course_fallback_global"
-            assert res["notice_count"] == 1
-        finally:
-            await client.aclose()
-
-    asyncio.run(run())
+    client = make_client(handler)
+    await client.list_course_assignments("10", "20")
+    chaps = await client.list_course_chapters("10", "20")
+    assert chaps["chapter_count"] == 0
+    await client.list_course_assignments("10", "20")
+    assert all("enc=wenc999" in u for u in work_urls)
 
 
-def test_cli_doctor_offline(tmp_path: Path, capsys):
-    rc = run_cli(
-        ["doctor"],
-        settings=Settings(cookie_file=tmp_path / "missing.json", download_dir=tmp_path / "dl"),
+def test_parsers_course_extras_normalize_outputs():
+    stats = parse_course_stats(
+        {
+            "job": {"data": {"job": 3, "publishJobNum": 5, "jobPer": 60}},
+            "work": {"data": {"finishCount": 2, "receivedNum": 4, "finishPer": 50.0}},
+            "sign": {"attendanceCount": 8, "allCount": 10, "signPer": 80.0},
+            "score": {"data": {"showScore": True, "stuScore": 88.5, "weightList": []}},
+        }
     )
+    assert stats["chapter_jobs"]["finished"] == 3
+    assert stats["overall_score"]["score"] == 88.5
+
+    empty_wq = parse_wrong_questions_html('<div id="noData">暂无错题</div>', "https://mooc2-ans.chaoxing.com/wrong")
+    assert empty_wq["recognized"] is True and empty_wq["question_count"] == 0
+
+    topics = parse_topics_json({"status": True, "circle": {"topic_Count": 1}, "datas": [{"uuid": "u1", "title": "问答", "content": "<p>正文</p>", "replyCount": 2}], "folder_list": []})
+    assert topics["total_topic_count"] == 1 and topics["topics"][0]["content"] == "正文"
+
+    replies = parse_topic_replies({"datas": [{"id": "r1", "createrName": "老师", "content": "<p>已解答</p>"}]})
+    assert replies["reply_count"] == 1 and replies["replies"][0]["author"] == "老师"
+
+
+_EXTRAS_ROUTES = (
+    ("backclazzdata", lambda: httpx.Response(200, json={"channelList": [{"content": {"id": 20, "cpi": 30, "state": 0, "roletype": 3, "course": {"data": [{"id": 10, "name": "电路"}]}}}]})),
+    ("stucoursemiddle", lambda: httpx.Response(200, text='<input type="hidden" name="enc" value="e1"><input type="hidden" name="bbsid" value="bbs1"><input type="hidden" name="userid" value="u9">')),
+    ("study-data/index", lambda: httpx.Response(200, text='<input id="pEnc" value="pe1"><input id="enc-clazzId" value="20"><input id="enc-courseId" value="10"><input id="enc-cpi" value="30"><input id="enc-ut" value="s">')),
+    ("/stat2/study-data/", lambda: httpx.Response(200, json={"data": {"job": 1}})),
+    ("wrongque/data", lambda: httpx.Response(200, text='<div id="noData">暂无错题</div>')),
+    ("topicList", lambda: httpx.Response(200, text="<html>ok</html>")),
+    ("getTopicList", lambda: httpx.Response(200, json={"status": True, "datas": [{"uuid": "t1", "title": "提问"}], "folder_list": [], "circle": {"topic_Count": 1}})),
+    ("replysList", lambda: httpx.Response(200, json={"datas": [{"id": "rp1", "createrName": "助教", "content": "看教材第3章"}]})),
+)
+
+
+def _extras_handler(r: httpx.Request) -> httpx.Response:
+    for pat, builder in _EXTRAS_ROUTES:
+        if pat in r.url.path:
+            return builder()
+    return httpx.Response(404)
+
+
+@pytest.mark.anyio
+async def test_client_stats_wrong_questions_and_topics(make_client):
+    client = make_client(_extras_handler)
+    assert (await client.get_course_stats("10", "20"))["chapter_jobs"]["finished"] == 1
+    assert (await client.get_course_wrong_questions("10", "20"))["question_count"] == 0
+    assert (await client.list_course_topics("10", "20"))["topics"][0]["uuid"] == "t1"
+    assert (await client.get_topic_replies("10", "t1", "20"))["replies"][0]["reply_id"] == "rp1"
+
+
+def test_cli_topics_subcommand(make_client, monkeypatch, capsys):
+    client = make_client(_extras_handler)
+    monkeypatch.setattr(cli_mod, "ChaoxingClient", lambda _s: client)
+    rc = cli_mod.run_cli(["topics", "--course", "10"])
     assert rc == 0
-    out = capsys.readouterr().out
-    assert "chaoxing_mcp" in out
+    out = json.loads(capsys.readouterr().out)
+    assert out["topic_count"] == 1
