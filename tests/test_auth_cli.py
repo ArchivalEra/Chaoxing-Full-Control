@@ -291,3 +291,20 @@ def test_cli_doctor_init_and_auth_import(tmp_path, capsys):
     assert run_cli(["init", "--client", "codex"], settings) == 0
     codex_out = capsys.readouterr().out
     assert "codex mcp add chaoxing_mcp" in codex_out
+
+
+def test_cli_rejects_top_level_json_and_quiets_httpx(tmp_path):
+    import logging
+
+    import pytest
+
+    settings = Settings(
+        cookie_file=tmp_path / "cookies.json",
+        download_dir=tmp_path / "downloads",
+    )
+    assert run_cli(["doctor"], settings) == 0
+    assert logging.getLogger("httpx").level == logging.WARNING
+
+    with pytest.raises(SystemExit) as exc_info:
+        run_cli(["--json", "courses"], settings)
+    assert exc_info.value.code == 2

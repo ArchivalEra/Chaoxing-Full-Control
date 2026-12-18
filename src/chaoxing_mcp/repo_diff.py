@@ -9,10 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-DEFAULT_REPO_CANDIDATES = (
-    Path("/mnt/hdd/zcode-projects/GONGCHENGSHUXUE20260917"),
-)
-
 
 @dataclass(frozen=True)
 class RepoHomework:
@@ -81,9 +77,6 @@ def detect_repo(explicit: str | None = None) -> Path:
     git_top = _git_repo_root()
     if git_top is not None:
         return git_top
-    for cand in DEFAULT_REPO_CANDIDATES:
-        if (cand / "课程总览").is_dir():
-            return cand
     raise FileNotFoundError("未找到含 课程总览/ 的课程仓库，请用 --repo 指定路径。")
 
 

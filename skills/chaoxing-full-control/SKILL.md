@@ -1,17 +1,33 @@
 ---
 name: chaoxing-full-control
 description: >
-  Failure-delta guardrails for Chaoxing-Full-Control (超星 / 泛雅 / 学习通 read-only
-  MCP server, --json CLI, font-cxsecret decoder, and chaoxing-diff). Use when
-  configuring credentials or font tables, debugging font-cxsecret / deadline
-  filtering, or auditing read-only POST/exam boundaries.
+  Routing and failure-delta guardrails for using Chaoxing-Full-Control (超星 /
+  泛雅 / 学习通). Invoke when querying courses, homeworks, deadlines, exams,
+  materials, chapters, pan files, schedules, downloading attachments, diffing a
+  local course repo, or troubleshooting auth and font-cxsecret decoding.
 ---
 
-# Chaoxing-Full-Control Guardrails
+# Chaoxing-Full-Control Routing & Guardrails
 
-Run `chaoxing-fc --help` (or `chaoxing-diff --help`), inspect the MCP tool schema, or read `src/chaoxing_mcp/` directly for commands and parameters. Only non-obvious traps live below:
+Use `chaoxing_mcp` MCP tools first when mounted (clean JSON, no subprocess overhead). Use CLI (`chaoxing-fc` / `chaoxing-diff`) only for capabilities without an MCP tool, or when MCP is unavailable. Run `--help` or inspect MCP tool schemas for flags/parameters; only non-obvious routing and traps live below.
 
-1. **Precedence & `font-cxsecret` trap** (`config.py`, `font_decoder.py`): `CHAOXING_COOKIE_FILE` / `CHAOXING_FONT_TABLE` > `./.chaoxing/` > `~/.config/chaoxing-full-control/`. `font build-table` must be fed a real local CJK font (e.g. `NotoSansCJK-Regular.ttc`); a missing or mismatched table leaves obfuscated glyphs unmapped (`font_unmapped_chars > 0`).
-2. **Global `--json` flag placement** (`cli.py`): `--json` is a top-level parser option—pass `chaoxing-fc --json <subcommand> ...`, not after `<subcommand>`.
-3. **Course status filtering** (`client.py`): `list_courses` / `list_upcoming_deadlines` filter out ended courses using live `backclazzdata` state unless `include_ended=True` (`--include-ended`) is passed.
-4. **Hard read-only blocks** (`session.py`): `is_readonly_post_allowed` allows only `READONLY_POST_WHITELIST` (`getNoticeList`, `getMyLessons`, `wrongque/data`) and `_READONLY_TOPIC_POST_RE` (`groupweb` `getTopicList`/`getTopTopicList`); `_UNSAFE_EXAM_PATH_RE` and `_UNSAFE_MUTATION_RE` reject exam-entry and mutation paths. Never work around these—direct write requests to external tools.
+## 1. Single Auth & Stop Gate
+
+- **One session for everything**: `chaoxing-fc login` (QR scan) writes one `cookies.json` (`$CHAOXING_COOKIE_FILE` > `./.chaoxing/` > `~/.config/chaoxing-full-control/`). Once valid, MCP, `chaoxing-fc`, `chaoxing-diff`, `schedule`, and `pan` SSO all reuse it automatically—never ask for passwords or re-authenticate per course/feature.
+- **Stop gate on invalid auth**: If `health_check` (or `chaoxing-fc doctor`) reports `cookie_status != "ok"`, **stop** and ask the user to run `chaoxing-fc login`. Never work around auth with curl, browser automation, or credential prompts.
+
+## 2. Task Routing (Fastest / Complete Path)
+
+- **Global homework / unsubmitted check**: Call `list_all_homeworks` (`chaoxing-fc all-works`) first—1 HTTP request (<1s) across all courses, returning `taskref_id` (= `work_id`), `course_id`, `clazz_id`, and `deadline_iso`.
+  - **Trap**: `list_all_homeworks` omits exams and `未开始` (`status="unknown"`) assignments. Use `list_upcoming_deadlines` (slow: ~5 requests/course) only when exams are needed, or `list_course_assignments` / `list_course_exams` for one course.
+- **Course files & downloads**: Call `find_course_materials` / `list_course_materials` first (1–2 requests, covers 资料区 PPT/PDF). Only call `find_course_chapter_files` / `get_chapter_content` when searching for embedded chapter videos, images, or chapter-only attachments (scans every chapter, ~10s+). Both yield `resource_id` for `download_file` / `download_files`.
+- **CLI-only paths** (no MCP tool):
+  - Auth & setup: `chaoxing-fc login`, `auth`, `doctor`, `init`, `font build-table`
+  - Course-repo sync check: `chaoxing-diff` (compares live Chaoxing homeworks against local `课程总览/*/作业/` and open issues)
+
+## 3. Non-Obvious Traps & Hard Boundaries
+
+- **CLI output**: Query subcommands (`courses`, `all-works`, `deadlines`, etc.) always emit JSON; `chaoxing-diff` / `chaoxing-fc diff` defaults to human text and takes `--json` after `diff`.
+- **`font-cxsecret` obfuscation**: `font build-table` requires a real local CJK font (e.g. `NotoSansCJK-Regular.ttc`); missing/mismatched tables leave obfuscated text unmapped (`font_unmapped_chars > 0`).
+- **Ended courses**: `list_courses` and `list_upcoming_deadlines` filter out ended courses via live `backclazzdata` state unless `include_ended=True` (`--include-ended`) is set.
+- **Strict read-only**: Never submit assignments, sign in attendance, open unstarted exams, or bypass `session.py` (`READONLY_POST_WHITELIST`, `_UNSAFE_EXAM_PATH_RE`, `_UNSAFE_MUTATION_RE`). Direct write requests back to the user.

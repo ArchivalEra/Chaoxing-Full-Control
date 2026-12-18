@@ -8,7 +8,7 @@
 
 **语言：** [English](README.md) · **简体中文**（`README.zh.md`）
 
-面向**超星 / 泛雅 / 学习通（Chaoxing / Fanya / Xuexitong）**的严格只读个人课程归档与 `font-cxsecret` 无障碍字形解码 MCP 服务及 `--json` CLI 客户端。底层通过 `curl-cffi` 拟态 Chrome 154 TLS/HTTP2 指纹，并提供无浏览器纯 HTTP 的 `chaoxing-diff` 作业比对，不内置 AES 登录密码常量，也不内置专有混淆字形表。与北京世纪超星信息技术发展有限责任公司无隶属或授权关系，不授予第三方课程内容的再分发权。
+面向**超星 / 泛雅 / 学习通（Chaoxing / Fanya / Xuexitong）**的严格只读个人课程归档与 `font-cxsecret` 无障碍字形解码 MCP 服务及 CLI 客户端。底层通过 `curl-cffi` 拟态 Chrome 154 TLS/HTTP2 指纹，并提供无浏览器纯 HTTP 的 `chaoxing-diff` 作业比对，不内置 AES 登录密码常量，也不内置专有混淆字形表。与北京世纪超星信息技术发展有限责任公司无隶属或授权关系，不授予第三方课程内容的再分发权。
 
 | 模块 | 职责 | 硬约束边界 |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 ## 使用入口与非目标
 
-使用 Python >= 3.11 执行 `uv sync --extra dev` 后，直接查看 `.venv/bin/chaoxing-fc --help`、`.venv/bin/chaoxing-diff --help` 或 29 个只读 MCP 工具 Schema（源码 `src/chaoxing_mcp/` 复杂度上限 `C901 <= 8`）。Agent 易踩坑约束见 [skills/chaoxing-full-control/SKILL.md](skills/chaoxing-full-control/SKILL.md)。
+使用路径、单次认证与避坑指路请直接查看 [skills/chaoxing-full-control/SKILL.md](skills/chaoxing-full-control/SKILL.md)。
 
 本项目不实现作业暂存或提交、课堂签到、自动刷课。需要写端能力请移步 [Y-bota/cx-toolkit](https://github.com/Y-bota/cx-toolkit)、[Han-maker-wp/xuexitong-cli-skill](https://github.com/Han-maker-wp/xuexitong-cli-skill) 或 [Coppelia39/chaoxing-sign-cli](https://github.com/Coppelia39/chaoxing-sign-cli)。
 

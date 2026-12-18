@@ -584,11 +584,11 @@ def weekly_deadlines(days: int = 7) -> str:
 
 
 def main() -> None:
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     if len(sys.argv) > 1 and sys.argv[1] != "serve":
         from .cli import run_cli
 
         raise SystemExit(run_cli(sys.argv[1:]))
-    logging.getLogger("httpx").setLevel(logging.WARNING)
     mcp.run(transport="stdio")
 
 

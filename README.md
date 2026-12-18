@@ -8,7 +8,7 @@
 
 **Languages:** **English** (`README.md`) · [简体中文](README.zh.md)
 
-Strictly read-only MCP server and `--json` CLI client for **Chaoxing / Fanya / Xuexitong (超星 / 泛雅 / 学习通)** personal course archival and `font-cxsecret` accessibility decoding. Uses `curl-cffi` Chrome 154 TLS/HTTP2 impersonation and pure-HTTP `chaoxing-diff` homework synchronization without launching headless browsers, hardcoded AES credentials, or bundled proprietary font tables. Unaffiliated with Beijing Century Chaoxing Information Technology Co., Ltd.; grants no license over third-party courseware.
+Strictly read-only MCP server and CLI client for **Chaoxing / Fanya / Xuexitong (超星 / 泛雅 / 学习通)** personal course archival and `font-cxsecret` accessibility decoding. Uses `curl-cffi` Chrome 154 TLS/HTTP2 impersonation and pure-HTTP `chaoxing-diff` homework synchronization without launching headless browsers, hardcoded AES credentials, or bundled proprietary font tables. Unaffiliated with Beijing Century Chaoxing Information Technology Co., Ltd.; grants no license over third-party courseware.
 
 | Module | Function | Hard Boundary |
 |---|---|---|
@@ -19,7 +19,7 @@ Strictly read-only MCP server and `--json` CLI client for **Chaoxing / Fanya / X
 
 ## Usage & non-goals
 
-Run `uv sync --extra dev` (Python >= 3.11), then inspect `.venv/bin/chaoxing-fc --help`, `.venv/bin/chaoxing-diff --help`, or the 29 read-only MCP tool schemas directly (`src/chaoxing_mcp/`, complexity capped at `C901 <= 8`). Agent-specific pitfalls live in [skills/chaoxing-full-control/SKILL.md](skills/chaoxing-full-control/SKILL.md).
+For usage routing, single-auth setup, and guardrails, see [skills/chaoxing-full-control/SKILL.md](skills/chaoxing-full-control/SKILL.md).
 
 Write operations—homework draft-saving or submission (`submit`/`save`), attendance sign-in (`checkin`), and video/task brushing—are excluded by design. For write workflows, see [Y-bota/cx-toolkit](https://github.com/Y-bota/cx-toolkit), [Han-maker-wp/xuexitong-cli-skill](https://github.com/Han-maker-wp/xuexitong-cli-skill), or [Coppelia39/chaoxing-sign-cli](https://github.com/Coppelia39/chaoxing-sign-cli).
 

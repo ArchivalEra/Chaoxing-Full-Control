@@ -150,7 +150,9 @@ def _cmd_doctor(args: argparse.Namespace, settings: Settings) -> int:
     except OSError:
         dl_writable = False
 
-    print("服务版本: chaoxing_mcp 0.5.0")
+    from . import __version__
+
+    print(f"服务版本: chaoxing_mcp {__version__}")
     print(f"项目目录: {ROOT}")
     print(
         f"Cookie 文件: {settings.cookie_file} "
@@ -205,10 +207,7 @@ def _cmd_font_build(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def _emit(data: object, as_json: bool) -> None:
-    if as_json:
-        print(json.dumps(data, ensure_ascii=False, indent=2))
-        return
+def _emit(data: object) -> None:
     print(json.dumps(data, ensure_ascii=False, indent=2))
 
 
@@ -367,30 +366,23 @@ def _cmd_query(args: argparse.Namespace, settings: Settings) -> int:
     if args.command == "diff":
         from .diff_cli import main as diff_main
 
-        rest = list(args.diff_args or [])
-        if args.json and "--json" not in rest:
-            rest.append("--json")
-        return diff_main(rest)
+        return diff_main(list(args.diff_args or []))
 
     handler = _QUERY_HANDLERS[args.command]
     try:
         res = asyncio.run(_run_async_call(settings, lambda client: handler(client, args)))
     except ChaoxingError as exc:
-        if args.json:
-            print(json.dumps({"ok": False, "error": str(exc), "code": exc.code}, ensure_ascii=False))
-        else:
-            print(f"错误: {exc}", file=sys.stderr)
+        print(f"错误 [{exc.code}]: {exc}", file=sys.stderr)
         return 1
-    _emit(res, args.json)
+    _emit(res)
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="chaoxing_mcp",
-        description="Chaoxing-Full-Control 只读 MCP 服务与 CLI 工具（无子命令时默认启动 stdio MCP 服务）",
+        description="Chaoxing-Full-Control 只读 MCP 服务与 CLI 工具（无子命令时默认启动 stdio MCP 服务，查询子命令默认输出 JSON）",
     )
-    parser.add_argument("--json", action="store_true", help="以 JSON 格式输出查询结果")
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("serve", help="启动 stdio MCP 服务")
@@ -545,6 +537,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def run_cli(argv: list[str] | None = None, settings: Settings | None = None) -> int:
+    import logging
+
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     parser = build_parser()
     args = parser.parse_args(argv)
     cfg = settings or Settings()
