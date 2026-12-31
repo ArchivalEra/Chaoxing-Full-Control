@@ -282,3 +282,176 @@ async def test_upcoming_deadlines_aggregation_and_auth_fail_fast(make_client):
     stopped = await make_client(lambda r: _route_request(r, fail_routes)).list_upcoming_deadlines(days=7)
     assert stopped["complete"] is False and len(stopped["errors"]) == 1
     assert isinstance(ChaoxingAuthError("x"), ChaoxingError)
+
+
+def test_parse_mooc2_exam_list_view_exam_answer_and_insight_ignored():
+    from chaoxing_fc.parsers.exams import is_safe_exam_review_url, parse_exams_list
+
+    html = """
+    <input type="hidden" id="courseId" value="265281626">
+    <input type="hidden" id="classId" value="153630514">
+    <input type="hidden" id="cpi" value="999">
+    <div class="bottomList"><ul>
+      <li>
+        <div onclick="viewExamAnswer('11506129','171633045')" role="option" tabindex="0">
+          <div class="right-content">
+            <p class="overHidden2 fl">小测验</p>
+            <p class="status fl">已完成</p>
+            <a class="listSubmit fl insightBtn" href="https://stat2-ans.chaoxing.com/study-knowledge/ans?courseid=&amp;cpi=999&amp;clazzid=153630514&amp;ut=s&amp;relationId=11506129&amp;type=4" target="_blank">智能分析</a>
+          </div>
+        </div>
+      </li>
+      <li>
+        <div onclick="viewExamAnswer('10876771','170770167')" role="option" tabindex="0">
+          <div class="right-content">
+            <p class="overHidden2 fl">形势与政策试卷</p>
+            <p class="status fl">已完成</p>
+            <div class="span_tip" title="只允许手机APP考试"><span>只允许手机APP考试</span></div>
+          </div>
+        </div>
+      </li>
+    </ul></div>
+    """
+    parsed = parse_exams_list(html, "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/list?courseId=265281626&classId=153630514&ut=s")
+    assert parsed["recognized"] is True
+    by_id = {e["exam_id"]: e for e in parsed["exams"]}
+    assert set(by_id) == {"11506129", "10876771"}
+    for eid, aid in (("11506129", "171633045"), ("10876771", "170770167")):
+        ex = by_id[eid]
+        assert ex["status"] == "graded"
+        assert ex["raw_status"] == "已完成"
+        assert "stat2-ans.chaoxing.com" not in ex["detail_url"]
+        assert "/exam-ans/exam/test/look?" in ex["detail_url"]
+        assert f"examId={eid}" in ex["detail_url"]
+        assert f"examAnswerId={aid}" in ex["detail_url"]
+        assert ex["can_view_paper"] is True
+
+    assert is_safe_exam_review_url("https://stat2-ans.chaoxing.com/study-knowledge/ans?relationId=11506129") is False
+    assert is_safe_exam_review_url("https://mooc1.chaoxing.com/exam-ans/mycourse/transfer?refer=%2Fexam-ans%2Fexam%2Ftest%2FstartExam%3FexamId%3D1") is False
+    assert is_safe_exam_review_url("https://mooc1.chaoxing.com/exam-ans/mycourse/transfer?refer=%2Fexam-ans%2Fexam%2Ftest%2FreVersionPaperMarkContentNew%3Fid%3D1") is True
+    assert is_safe_exam_review_url("https://mooc1.chaoxing.com/exam-ans/mycourse/transfer?refer=%2Fexam-ans%2Fexam%2Ftest%2Fother%3Fqbankbackurl%3Dexamnotes") is False
+
+
+def test_parse_examlist_done_tr_status_columns_and_safety():
+    from chaoxing_fc.parsers.exams import parse_exams_list
+
+    def _tr(idx: int, title: str, exam_st: str, ans_st: str, score: str, eid: str) -> str:
+        refer = (
+            "%2Fexam-ans%2Fexam%2Ftest%2Fexamcode%2Fexamnotes"
+            f"%3FcourseId%3D265281626%26classId%3D153630514%26examId%3D{eid}"
+        )
+        return f"""
+        <tr class="dataTr">
+          <td>{idx}</td>
+          <td>{title}</td>
+          <td>2026-12-09 18:00 至 2026-12-16 18:00</td>
+          <td>120</td>
+          <td></td>
+          <td>{exam_st}</td>
+          <td>{ans_st}</td>
+          <td>{score}</td>
+          <td>未设置终端</td>
+          <td><a href="javascript:void(0);" onclick="go('/exam-ans/mycourse/transfer?moocId=265281626&amp;clazzid=153630514&amp;ut=s&amp;refer={refer}', '0')">查看</a></td>
+        </tr>
+        """
+
+    html = (
+        "<table id='examListForm'>"
+        + _tr(1, "小测验", "已结束", "已完成", "67.0", "11506129")
+        + _tr(2, "未交考试", "已结束", "未交", "---", "11506130")
+        + _tr(3, "缺考考试", "已结束", "缺考", "---", "11506131")
+        + _tr(4, "未完成考试", "已结束", "未完成", "---", "11506132")
+        + "</table>"
+    )
+    parsed = parse_exams_list(html, "https://mooc1-api.chaoxing.com/exam-ans/exam/test/examcode/examlist?status=3")
+    by_id = {e["exam_id"]: e for e in parsed["exams"]}
+    assert by_id["11506129"]["status"] == "graded"
+    assert by_id["11506129"]["raw_status"] == "已完成"
+    assert by_id["11506129"]["score"] == "67.0"
+    assert by_id["11506129"]["can_view_paper"] is True
+
+    assert by_id["11506130"]["status"] == "not_started"
+    assert by_id["11506130"]["can_view_paper"] is False
+    assert by_id["11506131"]["status"] == "expired"
+    assert by_id["11506131"]["can_view_paper"] is False
+    assert by_id["11506132"]["status"] == "not_started"
+    assert by_id["11506132"]["can_view_paper"] is False
+
+
+@pytest.mark.anyio
+async def test_get_exam_detail_done_fallback_and_look_interstitial(make_client):
+    refer_done = "%2Fexam-ans%2Fexam%2Ftest%2Fexamcode%2Fexamnotes%3FcourseId%3D10%26classId%3D20%26examId%3D999"
+    done_html = f"""
+    <table id="examListForm"><tr class="dataTr">
+      <td>1</td><td>历史考试</td><td>2026-12-01 10:00 至 2026-12-02 10:00</td><td>60</td><td></td>
+      <td>已结束</td><td>已完成</td><td>80.5</td><td>未设置终端</td>
+      <td><a href="javascript:void(0);" onclick="go('/exam-ans/mycourse/transfer?moocId=10&amp;clazzid=20&amp;ut=s&amp;refer={refer_done}', '0')">查看</a></td>
+    </tr></table>
+    """
+    look_summary = (
+        "<html><body><h2>本次成绩 80.5 分</h2>"
+        '<a href="/exam-ans/mycourse/transfer?moocId=10&amp;clazzid=20&amp;ut=s&amp;'
+        'refer=%2Fexam-ans%2Fexam%2Ftest%2FreVersionPaperMarkContentNew%3FcourseId%3D10%26classId%3D20%26id%3D555">'
+        "查看试卷详情</a></body></html>"
+    )
+    route_map = {
+        "/exam/list": '<div class="bottomList"><ul></ul></div>',
+        "examlist": done_html,
+    }
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        if "backclazzdata" in r.url.path:
+            return _multi_course_resp()
+        if "studentcourse" in r.url.path:
+            return httpx.Response(200, text=_course_menu_html())
+        for pat, body in route_map.items():
+            if pat in r.url.path:
+                return httpx.Response(200, text=body)
+        if "/mycourse/transfer" in r.url.path:
+            body = _graded_quiz_html() if "reVersionPaperMarkContentNew" in r.url.params.get("refer", "") else look_summary
+            return httpx.Response(200, text=body)
+        return httpx.Response(404)
+
+    client = make_client(handler)
+    detail = await client.get_exam_detail("10", "999", "20")
+    assert detail["exam_id"] == "999"
+    assert detail["score"] == "80.5"
+    assert detail["question_count"] == 2
+
+
+@pytest.mark.anyio
+async def test_get_exam_detail_disallow_and_distinct_block_errors(make_client):
+    from chaoxing_fc.errors import PARSE_FAILED
+
+    def disallow_handler(r: httpx.Request) -> httpx.Response:
+        if "backclazzdata" in r.url.path:
+            return _multi_course_resp()
+        if "/mycourse/transfer" in r.url.path:
+            return httpx.Response(200, text="<html><body><p>本试卷考后不允许查看</p></body></html>")
+        return httpx.Response(404)
+
+    c_dis = make_client(disallow_handler)
+    await c_dis.list_courses()
+    c_dis.session.exam_records[("10", "20", "1001")] = {
+        "exam_id": "1001", "title": "封卷考试", "status": "graded", "can_view_paper": True,
+        "detail_url": "https://mooc1-api.chaoxing.com/exam-ans/mycourse/transfer?moocId=10&clazzid=20&refer=%2Fexam-ans%2Fexam%2Ftest%2Flook%3FexamId%3D1001",
+    }
+    with pytest.raises(ChaoxingError) as exc_dis:
+        await c_dis.get_exam_detail("10", "1001", "20")
+    assert exc_dis.value.code == PARSE_FAILED
+    assert "本试卷考后不允许查看" in str(exc_dis.value)
+
+    c_err = make_client(lambda r: _multi_course_resp() if "backclazzdata" in r.url.path else httpx.Response(404))
+    await c_err.list_courses()
+    cases = [
+        ("2001", {"status": "not_started", "can_view_paper": False, "detail_url": ""}, "当前状态为 not_started"),
+        ("2002", {"status": "graded", "can_view_paper": False, "detail_url": ""}, "未解析到只读阅卷入口"),
+        ("2003", {"status": "graded", "can_view_paper": False, "detail_url": "https://stat2-ans.chaoxing.com/study-knowledge/ans?relationId=1"}, "未通过只读阅卷 URL 安全校验"),
+        ("2004", {"status": "graded", "can_view_paper": False, "detail_url": "https://mooc1.chaoxing.com/exam-ans/exam/test/look?examId=2004"}, "can_view_paper=False"),
+    ]
+    for eid, rec, expected in cases:
+        c_err.session.exam_records[("10", "20", eid)] = {"exam_id": eid, "title": f"测试{eid}", **rec}
+        with pytest.raises(ChaoxingError) as exc:
+            await c_err.get_exam_detail("10", eid, "20")
+        assert exc.value.code == UNSAFE_OPERATION
+        assert expected in str(exc.value)

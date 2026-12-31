@@ -235,11 +235,27 @@ async def _q_materials(c: ChaoxingClient, a: argparse.Namespace):
     )
 
 
-async def _q_chapters(c: ChaoxingClient, a: argparse.Namespace):
+def _validate_chapters_args(a: argparse.Namespace) -> None:
     if a.files and a.quizzes:
         raise ChaoxingError("--files 与 --quizzes 不能同时指定。", code=INVALID_INPUT)
     if a.chapter_id and len(a.chapter_id) > 1 and not (a.files or a.quizzes):
         raise ChaoxingError("指定多个 --chapter-id 时必须配合 --files 或 --quizzes。", code=INVALID_INPUT)
+    has_paging = bool(a.offset or a.limit is not None)
+    if not (a.files or a.quizzes):
+        if a.query:
+            raise ChaoxingError("-q / --query 仅在 --files 或 --quizzes 模式下有效。", code=INVALID_INPUT)
+        if has_paging:
+            raise ChaoxingError("--offset / --limit 仅在 --quizzes 模式下有效。", code=INVALID_INPUT)
+    elif a.files and has_paging:
+        raise ChaoxingError("--offset / --limit 仅在 --quizzes 模式下有效。", code=INVALID_INPUT)
+    elif a.quizzes and a.chapter_id and len(a.chapter_id) == 1 and not a.query and has_paging:
+        raise ChaoxingError(
+            "单章节 --quizzes（未带 -q）不支持 --offset / --limit。", code=INVALID_INPUT
+        )
+
+
+async def _q_chapters(c: ChaoxingClient, a: argparse.Namespace):
+    _validate_chapters_args(a)
     fmt = "markdown" if a.md else "inline"
     if a.files:
         return await c.find_course_chapter_files(

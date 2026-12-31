@@ -286,7 +286,10 @@ async def _fetch_full_term_lessons(session: ChaoxingSession, max_week: int) -> l
                 merged[sig] = {**les, "_weeks": {w}}
             else:
                 merged[sig]["_weeks"].add(w)
-    lessons = [{**entry, "weeks": ",".join(str(x) for x in sorted(entry.pop("_weeks")))} for entry in merged.values()]
+    lessons = []
+    for entry in merged.values():
+        weeks = sorted(entry.pop("_weeks"))
+        lessons.append({**entry, "weeks": ",".join(str(x) for x in weeks)})
     lessons.sort(key=lambda x: (x["day_of_week"], x["begin_section"], x["name"]))
     return lessons
 

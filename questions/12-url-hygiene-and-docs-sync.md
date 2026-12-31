@@ -15,7 +15,7 @@
         "argv": [
           "{python}",
           "-c",
-          "import os, subprocess, sys; exe = '.venv/bin/python' if os.path.exists('.venv/bin/python') else sys.executable; code = \"import pathlib; sk = pathlib.Path('skills/chaoxing-full-control/SKILL.md').read_text(encoding='utf-8'); rm = pathlib.Path('README.md').read_text(encoding='utf-8'); rzh = pathlib.Path('README.zh.md').read_text(encoding='utf-8'); assert all(k in sk for k in ('preview', 'doctor --json', 'notices', 'exports/')), 'SKILL.md missing docs'; assert '.chaoxing/' in rm and '.chaoxing/' in rzh, 'README missing .chaoxing/'\"; sys.exit(subprocess.run([exe, '-c', code]).returncode)"
+          "import os, subprocess, sys; exe = '.venv/bin/python' if os.path.exists('.venv/bin/python') else sys.executable; code = \"import pathlib; sk = pathlib.Path('skills/chaoxing-full-control/SKILL.md').read_text(encoding='utf-8'); rm = pathlib.Path('README.md').read_text(encoding='utf-8'); assert all(k in sk for k in ('preview', 'doctor --json', 'notices', 'exports/')), 'SKILL.md missing docs'; assert '.chaoxing/' in rm, 'README missing .chaoxing/'\"; sys.exit(subprocess.run([exe, '-c', code]).returncode)"
         ]
       },
       {

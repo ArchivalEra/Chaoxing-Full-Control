@@ -1,14 +1,14 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "ae8ab5927d72a63b1af169430d2adaf72faaa6f2208782dd939f0201059a1e02",
+  "knobs_sha256": "f13dc6e73ab6b3820fbc775dc33601bd848f0515a74a137b54fbd6949b3d804d",
   "local_scripts": {
     "reflect-local/check_license_version.py": "149c3965d169080ebdc85848ad7249181f8fd8a4fd3bc6f70677c24f4905eb00",
     "reflect-local/check_secrets_extra.py": "332a913cbba6a2e2e5441389f47cd75a442811a432033198e1dbf43a5b964e5d",
-    "reflect-local/hook.py": "dbc895890fb8dd5647d67ff697b0ba0ac91ca0a05d7eb36798c9dcc8406850e8"
+    "reflect-local/hook.py": "eb05827692eac6a83881300e06a08d5ae146e0b827168bdbcb018b960d994eac"
   },
   "policy_files": {
     "ruff.toml": "4073ce4fb713de10bdbd34789c5300e0f1e354bc7c4c3baad13df263ca0a24f3",
-    "secrets.json": "9bb6c637631005de98ad7312da671c31681fe2553e2324a404a4a355e8939bc1"
+    "secrets.json": "34b1f6b73a0c4433d0a81560f0d355feee43dbfce603b90f17e4eacb50274bea"
   },
   "questions": {
     "questions/02-package-wash-and-dedup.md": "0b1f547167b9eea4f338604b4f4db8df9e362cc468ac74dcb9c4e5dcec569a28",
@@ -21,7 +21,7 @@
     "questions/09-preview-command.md": "f2b74218646706d607276451f43c2cbb02a03dffccb8ef7173354fb1908e95bf",
     "questions/10-error-contract-and-doctor.md": "4c6a25d2b4b67b585743207fd6fc2a49be366184292319e3be1fd741f22debb7",
     "questions/11-cli-parity-and-flag-conflicts.md": "5a789c40d83f924b967b0f5c4bf9543589f3e15db4525d206b75a4c8ad86ffed",
-    "questions/12-url-hygiene-and-docs-sync.md": "91c3257babaf6d92cd7b66af341bbf79187a61df6be7341130dbb9cf1fe0b721",
+    "questions/12-url-hygiene-and-docs-sync.md": "8e598d9abcf49bf282d6bc0c2b7cd9dfedddbaee1466dd85a55e983843f4f621",
     "questions/13-exams-item-field-parity.md": "36462aabb69ca96fc0f843c0cf85739a91c35850f5051f70d6236163a8f8a9dd",
     "questions/14-materials-items-key.md": "eedb3fd627a7321a516c0f4c86e68f3b85fcbbadd6ffc338589081bed0d3bea2",
     "questions/15-pan-pagination.md": "bbb3313e3b13cfde2f94f5327b1636a296d1abe201e185646d897f4d17372778",
@@ -30,7 +30,7 @@
     "questions/18-chaoxing-secrets-extra.md": "94c4704291db276e371d7db62272633f25f193bbacbfdc6e38a14ea6a11bac0c",
     "questions/19-sdist-whitelist.md": "da7b1deef84cb0081f67a13a789aa24946cc88c83c7c3e956ffdd79ae96976d9",
     "questions/20-pypi-readme-and-v010.md": "ae0bf1d88ab2d45639f76413fcd51e7156ef56ac6a86bd2557d2485f8830d2f0",
-    "questions/21-static-contract-l22-and-readme.md": "fc216c177ae1195f846bd8b957c205c18dcc938672b01fbfb76aaf0a59fce42e",
+    "questions/21-static-contract-l22-and-readme.md": "f7ee063269e87e73b808b877e62c7dd654ef46ace359b7e34e60f26b68f07a76",
     "questions/22-readme-skill-sync-hook.md": "647337783ac456a4884597517b604bb3e677365f79ba05481470b7080efb7449",
     "questions/23-windows-utf8-stdio.md": "fdfce75904b21ecf83f3ae8a89394f8a06f9780ace8824693cebb79f0ec6dd98"
   },

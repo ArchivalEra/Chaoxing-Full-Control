@@ -30,7 +30,7 @@
         "argv": [
           "{python}",
           "-c",
-          "import pathlib, sys; r1 = pathlib.Path('README.md').read_text(encoding='utf-8'); r2 = pathlib.Path('README.zh.md').read_text(encoding='utf-8'); ag = pathlib.Path('AGENTS.md').read_text(encoding='utf-8'); ok = all('l2.2' in t and 'l2.1' not in t for t in (r1, r2, ag)) and 'uvx chaoxing-fc' in r1 and 'uvx chaoxing-fc' in r2; sys.exit(0 if ok else 1)"
+          "import pathlib, sys; r1 = pathlib.Path('README.md').read_text(encoding='utf-8'); ag = pathlib.Path('AGENTS.md').read_text(encoding='utf-8'); ok = all('l2.2' in t and 'l2.1' not in t for t in (r1, ag)) and 'uvx chaoxing-fc' in r1; sys.exit(0 if ok else 1)"
         ]
       }
     ]

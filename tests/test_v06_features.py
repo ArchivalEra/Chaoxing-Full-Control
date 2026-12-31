@@ -183,3 +183,130 @@ def test_cli_topics_subcommand(make_client, monkeypatch, capsys):
     assert rc == 0
     out = json.loads(capsys.readouterr().out)
     assert len(out["items"]) == 1
+
+
+@pytest.mark.anyio
+async def test_schedule_full_term_strips_internal_weeks_set_and_is_json_serializable(make_client):
+    def handler(r: httpx.Request) -> httpx.Response:
+        if "getMyLessons" in r.url.path:
+            week = r.content.decode("utf-8")
+            if "week=1" in week or "week=2" in week or week == "":
+                return httpx.Response(
+                    200,
+                    json={
+                        "result": 1,
+                        "data": {
+                            "curriculum": {"currentWeek": 1, "maxWeek": 2},
+                            "lessonArray": [
+                                {
+                                    "id": "L1",
+                                    "name": "电路原理",
+                                    "dayOfWeek": 1,
+                                    "beginNumber": 1,
+                                    "length": 2,
+                                    "location": "A101",
+                                    "teacherName": "王老师",
+                                }
+                            ],
+                        },
+                    },
+                )
+            return httpx.Response(200, json={"result": 1, "data": {"curriculum": {}, "lessonArray": []}})
+        return httpx.Response(404)
+
+    client = make_client(handler)
+    res = await client.get_schedule(full=True)
+    dumped = json.loads(json.dumps(res, ensure_ascii=False))
+    assert len(dumped["items"]) == 1
+    assert "_weeks" not in dumped["items"][0]
+    assert dumped["items"][0]["weeks"] == "1,2"
+
+
+def test_parse_mooc2_grading_strips_nested_score_and_infers_result():
+    from chaoxing_fc.parsers.quizzes import parse_quiz_page
+
+    html = """
+    <html><body>
+      <div class="questionLi" data="1">
+        <h3 class="mark_name">21. <span class="colorShallow">(填空题, 2.0 分)</span>直流稳压电源</h3>
+        <div class="mark_answer">
+          <dl class="mark_fill colorDeep">
+            <dt class="positionStyle"><i class="fontWeight">我的答案：</i>
+              <div class="mark_score"><div class="totalScore fr"><i>2.0</i>分</div></div>
+            </dt>
+            <dd><span class="answer_span">(1)</span><div class="stuAnswerContent"><p>整流</p></div><span class="marking_dui"></span></dd>
+            <dd><span class="answer_span">(2)</span><div class="stuAnswerContent"><p>稳压</p></div><span class="marking_dui"></span></dd>
+          </dl>
+          <dl class="mark_fill colorGreen">
+            <dt><i class="fontWeight">正确答案：</i></dt>
+            <dd class="rightAnswerContent">(1) <p>整流</p></dd>
+            <dd class="rightAnswerContent">(2) <p>稳压</p></dd>
+          </dl>
+        </div>
+      </div>
+      <div class="questionLi" data="2">
+        <h3 class="mark_name">28. <span class="colorShallow">(简答题, 10.0 分)</span>三人表决器</h3>
+        <div class="mark_answer">
+          <dl class="mark_fill colorDeep">
+            <dt class="positionStyle"><i class="fontWeight">我的答案：</i>
+              <div class="mark_score"><div class="totalScore fr"><i>5</i>分</div></div>
+            </dt>
+            <dd class="stuAnswerContent"><p>部分完成</p></dd>
+          </dl>
+        </div>
+      </div>
+      <div class="questionLi" data="3">
+        <h3 class="mark_name">31. <span class="colorShallow">(简答题, 10.0 分)</span>触发器</h3>
+        <div class="mark_answer">
+          <dl class="mark_fill colorDeep">
+            <dt class="positionStyle"><i class="fontWeight">我的答案：</i>
+              <div class="mark_score"><div class="totalScore fr"><i>0</i>分</div></div>
+            </dt>
+            <dd class="stuAnswerContent"><p>不会触发器</p></dd>
+          </dl>
+        </div>
+      </div>
+      <div class="questionLi" data="4">
+        <h3 class="mark_name">79. <span class="colorShallow">(判断题, 1.0 分)</span>变压器</h3>
+        <div class="mark_answer">
+          <div class="mark_key">
+            <span class="colorDeep"><i>我的答案:</i><span class="stuAnswerContent">错</span></span>
+          </div>
+          <div class="mark_score"><div class="totalScore fr"><i>1.0</i>分</div></div>
+        </div>
+      </div>
+    </body></html>
+    """
+    parsed = parse_quiz_page(html, "https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew")
+    qs = {q["index"]: q for q in parsed["questions"]}
+    assert qs["21"]["score"] == "2.0"
+    assert qs["21"]["my_answer"] == "(1)\n整流\n(2)\n稳压"
+    assert qs["21"]["result"] == "correct"
+    assert qs["28"]["score"] == "5"
+    assert qs["28"]["my_answer"] == "部分完成"
+    assert qs["28"]["result"] == "partial"
+    assert qs["31"]["score"] == "0"
+    assert qs["31"]["my_answer"] == "不会触发器"
+    assert qs["31"]["result"] == "wrong"
+    assert qs["79"]["score"] == "1.0"
+    assert qs["79"]["result"] == "correct"
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["chapters", "10", "--offset", "1"],
+        ["chapters", "10", "--limit", "5"],
+        ["chapters", "10", "-q", "变压"],
+        ["chapters", "10", "--files", "--limit", "5"],
+        ["chapters", "10", "--files", "--offset", "2"],
+        ["chapters", "10", "--quizzes", "--chapter-id", "101", "--limit", "5"],
+    ],
+)
+def test_cli_chapters_rejects_silently_ignored_filter_and_paging_flags(make_client, monkeypatch, capsys, argv):
+    client = make_client(_extras_handler)
+    monkeypatch.setattr(cli_mod, "ChaoxingClient", lambda _s: client)
+    rc = cli_mod.run_cli(argv)
+    assert rc != 0
+    err = json.loads(capsys.readouterr().err)
+    assert err["error_code"] == "INVALID_INPUT"

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
+from bs4 import BeautifulSoup
 
 from ..errors import (
     INVALID_INPUT,
@@ -302,12 +303,84 @@ async def list_course_exams(
     }
 
 
+def _extract_exam_paper_url(html: str, base_url: str) -> str:
+    """Extract a safe read-only paper review link from an /exam/test/look summary page."""
+    soup = BeautifulSoup(html, "html.parser")
+    for link in soup.select("a[href]"):
+        href = str(link.get("href") or "").strip()
+        if not href or href.startswith(("javascript:", "#")):
+            continue
+        if "reversionpapermark" in href.lower() or "查看试卷详情" in link.get_text(" ", strip=True):
+            candidate = urljoin(base_url, href)
+            if is_safe_exam_review_url(candidate):
+                return candidate
+    return ""
+
+
+def _extract_look_score(html: str) -> str:
+    text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+    for label in ("最终成绩", "本次成绩"):
+        m = re.search(rf"{label}\s*([0-9]+(?:\.[0-9]+)?)\s*分", text)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def _exam_review_block_reason(exam: dict, eid: str) -> str:
+    title = exam.get("title", eid)
+    status = exam.get("status")
+    detail_url = exam.get("detail_url", "")
+    if status not in ("graded", "submitted"):
+        return (
+            f"考试「{title}」当前状态为 {status}，"
+            "不可安全只读查阅试卷；为避免触发开考或计时，已拒绝访问。"
+        )
+    if not detail_url:
+        return (
+            f"考试「{title}」（状态：{status}）未解析到只读阅卷入口，"
+            "为避免误触非阅卷链接，已拒绝访问。"
+        )
+    if not is_safe_exam_review_url(detail_url):
+        return (
+            f"考试「{title}」（状态：{status}）的入口未通过只读阅卷 URL 安全校验，"
+            "为避免触发开考或计时，已拒绝访问。"
+        )
+    if not exam.get("can_view_paper"):
+        return (
+            f"考试「{title}」（状态：{status}）被标记为不可只读查阅试卷（can_view_paper=False），"
+            "已拒绝访问。"
+        )
+    return ""
+
+
+async def _follow_paper_mark_if_present(
+    session: ChaoxingSession, font_decoder: FontDecoder, text: str, final_url: str, parsed: dict
+) -> dict:
+    paper_url = _extract_exam_paper_url(text, final_url)
+    if paper_url:
+        p_text, p_url = await session.get_page(paper_url)
+        p_parsed = parse_quiz_page(p_text, p_url, font_decoder=font_decoder)
+        if p_parsed["recognized"]:
+            score = _extract_look_score(text)
+            if score:
+                p_parsed["look_score"] = score
+            return p_parsed
+    if "本试卷考后不允许查看" in text:
+        parsed["error"] = "本试卷考后不允许查看，无法查阅试卷详情。"
+    elif "只允许手机APP考试" in text:
+        parsed["error"] = "本次考试教师已设置只允许手机APP查看/作答，无法通过当前入口查阅。"
+    return parsed
+
+
 async def _load_exam_with_transfer(
     session: ChaoxingSession, font_decoder: FontDecoder, course: dict, detail_url: str
 ) -> dict:
     text, final_url = await session.get_page(detail_url)
     parsed = parse_quiz_page(text, final_url, font_decoder=font_decoder)
     if parsed["recognized"] and "3004" not in text:
+        return parsed
+    parsed = await _follow_paper_mark_if_present(session, font_decoder, text, final_url, parsed)
+    if parsed["recognized"] or parsed.get("error"):
         return parsed
     sp = urlsplit(detail_url)
     refer_path = sp.path + (f"?{sp.query}" if sp.query else "")
@@ -320,9 +393,32 @@ async def _load_exam_with_transfer(
         t_parsed = parse_quiz_page(t_text, t_url, font_decoder=font_decoder)
         if t_parsed["recognized"]:
             return t_parsed
+        t_parsed = await _follow_paper_mark_if_present(session, font_decoder, t_text, t_url, t_parsed)
+        if t_parsed["recognized"] or t_parsed.get("error"):
+            return t_parsed
     except (ChaoxingError, httpx.HTTPStatusError):
         pass
     return parsed
+
+
+async def _lookup_exam_record(
+    session: ChaoxingSession, course: dict, eid: str
+) -> dict | None:
+    key = (course["course_id"], course["clazz_id"], eid)
+    exam = session.exam_records.get(key)
+    if exam is not None:
+        return exam
+    await list_course_exams(session, course["course_id"], course["clazz_id"])
+    exam = session.exam_records.get(key)
+    if exam is not None:
+        return exam
+    try:
+        await list_all_exams_done(session)
+    except ChaoxingAuthError:
+        raise
+    except (ChaoxingError, httpx.RequestError, httpx.HTTPStatusError):
+        return None
+    return session.exam_records.get(key) or session.exam_records.get((course["course_id"], "", eid))
 
 
 async def get_exam_detail(
@@ -338,33 +434,23 @@ async def get_exam_detail(
     if not eid or export_format not in ("inline", "markdown", "json"):
         raise ChaoxingError("exam_id 或 export_format 参数无效。", code=INVALID_INPUT)
     course = await resolve_course(session, course_ref, class_id)
-    key = (course["course_id"], course["clazz_id"], eid)
-    exam = session.exam_records.get(key)
-    if exam is None:
-        await list_course_exams(session, course["course_id"], course["clazz_id"])
-        exam = session.exam_records.get(key)
+    exam = await _lookup_exam_record(session, course, eid)
     if exam is None:
         raise ChaoxingError(f"未找到 exam_id={eid} 的考试记录。", code=WORK_NOT_FOUND)
-    if (
-        not exam.get("can_view_paper")
-        or exam.get("status") not in ("graded", "submitted")
-        or not is_safe_exam_review_url(exam.get("detail_url", ""))
-    ):
-        raise ChaoxingError(
-            f"考试「{exam.get('title', eid)}」当前状态为 {exam.get('status')}，"
-            "不可安全只读查阅试卷；为避免触发开考或计时，已拒绝访问。",
-            code=UNSAFE_OPERATION,
-        )
+    block_reason = _exam_review_block_reason(exam, eid)
+    if block_reason:
+        raise ChaoxingError(block_reason, code=UNSAFE_OPERATION)
     parsed_quiz = await _load_exam_with_transfer(session, font_decoder, course, exam["detail_url"])
     if not parsed_quiz["recognized"]:
         raise ChaoxingError(parsed_quiz.get("error") or "未识别试卷复盘页面结构。", code=PARSE_FAILED)
     image_resources = register_quiz_images(
         session, parsed_quiz["questions"], course["name"], f"exam_{eid}"
     )
+    score = exam.get("score") or parsed_quiz.get("look_score") or None
     return _export_or_inline_detail(
         session, course, f"exam_{eid}", "exam_id", eid,
         exam["title"] or parsed_quiz["title"], exam["status"], parsed_quiz,
-        {"score": exam.get("score") or None, "image_resources": image_resources},
+        {"score": score, "image_resources": image_resources},
         only_wrong, export_format,
     )
 

@@ -287,13 +287,54 @@ def _mooc2_options(node: Tag) -> tuple[list[dict], list[Tag]]:
 
 
 def _span_answer_val(span: Tag, prefix_re: str) -> str:
-    val = re.sub(prefix_re, "", _clean_text(span)).strip()
+    target = span
+    if span.select_one(".mark_score, .totalScore"):
+        clone = BeautifulSoup(str(span), "html.parser")
+        for nested in clone.select(".mark_score, .totalScore"):
+            nested.decompose()
+        target = clone
+    val = re.sub(prefix_re, "", _clean_text(target)).strip()
     if val:
         return val
     if span.select_one(".ri, .icon-dui, .marking_dui"):
         return "对"
     if span.select_one(".wr, .icon-cuo, .marking_cuo"):
         return "错"
+    return ""
+
+
+def _parse_float(raw: str) -> float | None:
+    m = re.search(r"[0-9]+(?:\.[0-9]+)?", raw or "")
+    return float(m.group(0)) if m else None
+
+
+def _mooc2_max_score(node: Tag) -> float | None:
+    header = node.select_one("h3.mark_name .colorShallow, .mark_name .colorShallow")
+    if header is None:
+        return None
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*分", header.get_text(" ", strip=True))
+    return float(m.group(1)) if m else None
+
+
+def _mooc2_result_from_score(score_text: str, max_score: float | None) -> str:
+    val = _parse_float(score_text)
+    if val is None or max_score is None or max_score <= 0:
+        return ""
+    if val <= 0:
+        return "wrong"
+    if val < max_score:
+        return "partial"
+    return "correct"
+
+
+def _mooc2_extract_score(ans_box: Tag) -> str:
+    score_el = ans_box.select_one(".mark_score .totalScore i, .mark_score em, .scoreNum")
+    if score_el:
+        return score_el.get_text(strip=True)
+    total_el = ans_box.select_one(".mark_score .totalScore")
+    if total_el:
+        m = re.search(r"[0-9]+(?:\.[0-9]+)?", total_el.get_text(" ", strip=True))
+        return m.group(0) if m else ""
     return ""
 
 
@@ -308,16 +349,17 @@ def _mooc2_grading(node: Tag) -> dict[str, str]:
             my_answer = _span_answer_val(span, r"^我的答案[：:]\s*")
         elif t.startswith(("正确答案", "参考答案")):
             correct_answer = _span_answer_val(span, r"^(?:正确|参考)答案[：:]\s*")
-    score_el = ans_box.select_one(".mark_score em, .scoreNum")
+    score = _mooc2_extract_score(ans_box)
+    result = _mooc2_result_from_score(score, _mooc2_max_score(node)) or _result_from_marks(
+        ans_box,
+        ((".marking_dui", "correct"), (".marking_cuo", "wrong"), (".marking_bandui", "partial")),
+    )
     ana_el = ans_box.select_one(".analysis, .mark_analysis, .jiexi")
     return {
         "my_answer": my_answer,
         "correct_answer": correct_answer,
-        "result": _result_from_marks(
-            ans_box,
-            ((".marking_dui", "correct"), (".marking_cuo", "wrong"), (".marking_bandui", "partial")),
-        ),
-        "score": score_el.get_text(strip=True) if score_el else "",
+        "result": result,
+        "score": score,
         "analysis": _extract_answer_text(ana_el) if ana_el else "",
     }
 

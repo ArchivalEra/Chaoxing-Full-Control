@@ -1,5 +1,5 @@
 {
-  "REFLECT_DOCS": "AGENTS.md,README.md,README.zh.md",
+  "REFLECT_DOCS": "AGENTS.md,README.md",
   "REFLECT_GATES": [
     {"argv": ["{python}", "zreflect/check_facts.py"], "continue": true},
     {"argv": ["{python}", "zreflect/check_i18n.py"], "continue": true},
@@ -19,7 +19,7 @@
   ],
   "REFLECT_LANG": "zh",
   "REFLECT_LANGS": "zh",
-  "REFLECT_READMES": "README.md,README.zh.md",
+  "REFLECT_READMES": "README.md",
   "REFLECT_REPLAY_TIMEOUT": "60",
   "REFLECT_RUFF": "ruff.toml"
 }

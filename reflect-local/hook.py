@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 _RUN_DIR_ENV = "LOCAL_RUN_DIR"
-_SYNC_TRIO = frozenset({"README.md", "README.zh.md", "skills/chaoxing-full-control/SKILL.md"})
+_SYNC_PAIR = frozenset({"README.md", "skills/chaoxing-full-control/SKILL.md"})
 
 
 def _find_repo_root(start: str) -> str:
@@ -85,18 +85,18 @@ def _check_staged_readmes(repo: str) -> bool:
 
 
 def readme_skill_sync_problems(staged: list[str] | set[str]) -> list[str]:
-    """Require README.md, README.zh.md, and SKILL.md to be staged together when any is edited."""
+    """Require README.md and SKILL.md to be staged together when either is edited."""
     staged_set = set(staged)
-    touched = _SYNC_TRIO & staged_set
+    touched = _SYNC_PAIR & staged_set
     if not touched:
         return []
-    missing = sorted(_SYNC_TRIO - staged_set)
+    missing = sorted(_SYNC_PAIR - staged_set)
     if not missing:
         return []
     return [
         (
             f"hook: edited {', '.join(sorted(touched))} without staging: {', '.join(missing)}\n"
-            f"Fix: update and stage all three together: git add {' '.join(sorted(_SYNC_TRIO))}"
+            f"Fix: update and stage both together: git add {' '.join(sorted(_SYNC_PAIR))}"
         )
     ]
 
@@ -117,16 +117,15 @@ def _selftest() -> int:
     cases = [
         (["src/a.py"], False),
         (["README.md"], True),
-        (["README.md", "README.zh.md"], True),
         (["skills/chaoxing-full-control/SKILL.md"], True),
-        (["README.md", "README.zh.md", "skills/chaoxing-full-control/SKILL.md"], False),
+        (["README.md", "skills/chaoxing-full-control/SKILL.md"], False),
     ]
     for staged, expect_fail in cases:
         has_prob = bool(readme_skill_sync_problems(staged))
         if has_prob != expect_fail:
             print(f"hook selftest FAIL: staged={staged} expect_fail={expect_fail}", file=sys.stderr)
             return 1
-    print("hook readme/skill sync selftest: OK (5/5)")
+    print("hook readme/skill sync selftest: OK (4/4)")
     return 0
 
 
