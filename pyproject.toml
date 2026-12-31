@@ -8,6 +8,7 @@ version = "0.7.0"
 description = "Read-only personal course data, accessibility & archival CLI client for Chaoxing (AGPL-3.0)"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]
 authors = [
     { name = "ArchivalEra", email = "archivalera@users.noreply.github.com" },
     { name = "Daoqingfeng Cai", email = "cdqf486@nuaa.edu.cn" },

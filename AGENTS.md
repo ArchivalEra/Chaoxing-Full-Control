@@ -23,3 +23,4 @@ python3 zreflect/harness.py --run-all
 
 1. **严格只读**：禁止实现写操作（暂存、交卷、签到、刷课、修改作答）；只读 POST 仅限 `session.py` `READONLY_POST_WHITELIST` 精确路径。
 2. **Cookie 与字体隔离**：禁止将账号密码、Cookie、专有 `font-cxsecret` 字体表或下载课件提交进仓库；用户凭据与字体表默认存放在 `.chaoxing/` 或 `~/.config/chaoxing-full-control/`。
+3. **发版版本号由用户拍板**：每次准备发版（含预发布与正式版）前必须先询问用户并由用户决定版本号；预演走预发布版本号（如 `rc1`，不走 TestPyPI），正式发版通过 `release.yml` 的 `environment: pypi` 人工放行。

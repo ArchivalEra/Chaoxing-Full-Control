@@ -4,6 +4,7 @@
 
 !/.env.example
 !/.github/workflows/ci.yml
+!/.github/workflows/release.yml
 !/.gitignore
 !/AGENTS.md
 !/ANCHORS.json
@@ -31,7 +32,10 @@
 !/questions/14-materials-items-key.md
 !/questions/15-pan-pagination.md
 !/questions/16-license-metadata-sync.md
+!/questions/17-release-workflow.md
+!/questions/18-chaoxing-secrets-extra.md
 !/reflect-local/check_license_version.py
+!/reflect-local/check_secrets_extra.py
 !/reflect-local/hook.py
 !/ruff.toml
 !/secrets.json

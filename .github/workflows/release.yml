@@ -1,0 +1,150 @@
+# Package and publish chaoxing_full_control as a verified GitHub Release + PyPI Trusted Publishing release.
+# Aligned with shirone-reader/.github/workflows/release.yml and SHA-256 git object format.
+# Triggered via tag: v<version> (e.g. v0.7.0).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      pkg_name: ${{ steps.meta.outputs.pkg_name }}
+    steps:
+      - name: Checkout tag (SHA-256 compatible)
+        shell: bash
+        run: |
+          git clone --no-checkout "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
+          git fetch --depth=2 origin "${{ github.ref }}"
+          git checkout "${{ github.sha }}"
+
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Verify tag matches pyproject.toml version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg_ver="$(uv run python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+          pkg_name="$(uv run python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['name'])")"
+          tag_ver="${GITHUB_REF_NAME#v}"
+          if [ "$tag_ver" != "$pkg_ver" ]; then
+            echo "FAIL: tag ${GITHUB_REF_NAME} does not match pyproject.toml version ${pkg_ver}" >&2
+            exit 1
+          fi
+          echo "version=${pkg_ver}" >> "$GITHUB_OUTPUT"
+          echo "pkg_name=${pkg_name}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Einfacht seal and all gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --with cryptography python zreflect/trust.py --verify-seal
+          uv run --with cryptography python zreflect/harness.py --run-all
+
+      - name: Verify license version sync, lint, and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run python reflect-local/check_license_version.py --selftest
+          uv run python reflect-local/check_license_version.py
+          uv run ruff check --config ruff.toml .
+          uv run pytest -v
+
+      - name: Build verified wheel and sdist
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf dist-pkg
+          uv build --out-dir dist-pkg
+          uv run python -c "import pathlib, zipfile; whls = list(pathlib.Path('dist-pkg').glob('*.whl')); sdists = list(pathlib.Path('dist-pkg').glob('*.tar.gz')); assert whls and sdists, (whls, sdists); names = zipfile.ZipFile(whls[0]).namelist(); assert any(n.endswith('dist-info/licenses/LICENSE') for n in names), names; assert any(n.endswith('dist-info/licenses/THIRD-PARTY-NOTICES.md') for n in names), names; print('Verified wheel license files:', [n for n in names if 'dist-info/licenses/' in n])"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist-pkg/*
+          if-no-files-found: error
+          retention-days: 7
+
+  github-release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+      contents: write
+    steps:
+      - name: Download verified artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist-pkg
+
+      - name: Attest wheel and sdist with GitHub OIDC
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist-pkg/*.whl
+            dist-pkg/*.tar.gz
+
+      - name: Create SHA-256 checksums and GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          PKG_NAME: ${{ needs.verify.outputs.pkg_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist-pkg && sha256sum *.whl *.tar.gz > SHA256SUMS.txt)
+          whl_name="$(basename dist-pkg/*.whl)"
+          notes="$(printf 'Install via uvx or pipx:\n\n```bash\nuvx --from %s==%s chaoxing-fc --help\n# or from GitHub Release wheel:\nuvx --from https://github.com/%s/releases/download/%s/%s chaoxing-fc --help\n```\n' "${PKG_NAME}" "${VERSION}" "${GH_REPO}" "${GITHUB_REF_NAME}" "${whl_name}")"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "::notice::GitHub Release ${GITHUB_REF_NAME} already exists; skipping create."
+          else
+            pre_flag=()
+            if [[ "${GITHUB_REF_NAME}" =~ (a|b|rc|alpha|beta|dev|pre)[0-9]*$ ]]; then
+              pre_flag=(--prerelease)
+            fi
+            gh release create "${GITHUB_REF_NAME}" \
+              dist-pkg/*.whl \
+              dist-pkg/*.tar.gz \
+              dist-pkg/SHA256SUMS.txt \
+              --title "${GITHUB_REF_NAME}" \
+              --notes "${notes}" \
+              --generate-notes \
+              "${pre_flag[@]}"
+          fi
+
+  pypi-publish:
+    needs: [verify, github-release]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download verified artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist-pkg
+
+      - name: Publish to PyPI via OIDC Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist-pkg/
+          skip-existing: true

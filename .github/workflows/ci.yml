@@ -28,3 +28,5 @@ jobs:
       - run: uv run pytest -v
       - run: uv run python tools/check-license-l2.py --selftest
       - run: uv run python tools/check-license-l2.py --base .
+      - run: uv run python reflect-local/check_license_version.py --selftest
+      - run: uv run python reflect-local/check_license_version.py
