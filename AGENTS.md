@@ -7,7 +7,7 @@
 - **原则与机器判据**：`zreflect/doc.py` `RULES`（及可选 `reflect-local/principles.json`），每次提交由 `zreflect/check_facts_replay.py` 真跑复验。
 - **活状态与计数**：[`FACTS.json`](FACTS.json)（查看跑 `python3 zreflect/facts.py show`，引用写 `[[键名]]`）。
 - **闸门编排**：`knobs.json` `REFLECT_GATES`（查看跑 `python3 zreflect/harness.py --gates`）。
-- **许可契约**：[`licenses.json`](licenses.json)（Static-Contract `l2.1`，`AGPL-3.0-or-later` + MIT 组件声明见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)）。
+- **许可契约**：[`licenses.json`](licenses.json)（Static-Contract `l2.2`，`AGPL-3.0-or-later` + MIT 组件声明见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)）。
 - **历史踩坑归档**：[`HISTORY.md`](HISTORY.md)。
 
 ## 门禁入口

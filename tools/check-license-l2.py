@@ -2,11 +2,11 @@
 """License Distribution Contract l2 validator (L1-L8, fail-closed, zero waivers).
 
 Zero third-party dependencies, zero network calls.
-Requires `licenses.json` with exact `"schema": "l2.1"`:
+Requires `licenses.json` with `"schema": "l2.2"` (or backward-compatible `"l2.1"`):
   - `--base DIR` strictly requires `DIR/licenses.json` (forbids `rights.json`).
   - Closed root & component key whitelists (patch/diff provenance stays in git).
   - Immutable Corresponding Source URLs required for ORT `copyleft`/`copyleft-limited`
-    licenses (`--profile rolling` requires 40-hex commit SHA URLs).
+    licenses (`--profile rolling` requires 40- or 64-hex commit SHA URLs).
   - Non-public-domain components require `localLicense` (`font` also requires `copyright`).
   - L8 offline SPDX vocabulary + ORT ScanCode-backed `license-classifications.yml` +
     OSADL `matrixseq.json` compatibility matrix (ZERO waivers / ZERO resolutions):
@@ -30,7 +30,8 @@ import sys
 import tempfile
 from urllib.parse import urlsplit
 
-SCHEMA_ID = "l2.1"
+SCHEMA_ID = "l2.2"
+VALID_SCHEMAS = ("l2.1", "l2.2")
 DEFAULT_LICENSE_MANIFEST = "licenses.json"
 LEGACY_RIGHTS_MANIFEST = "rights.json"
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -76,11 +77,14 @@ _IMMUTABLE_SOURCE_PATH_RE = re.compile(
     re.IGNORECASE,
 )
 _COMMIT_SHA_PATH_RE = re.compile(
-    r"(?:/(?:tree|blob|commits?|src/commit)/[0-9a-f]{40}(?:/|$)"
-    r"|/archive/[0-9a-f]{40}\.(?:tar\.gz|tgz|zip)$)",
+    r"(?:/(?:tree|blob|commits?|src/commit)/(?:[0-9a-f]{40}|[0-9a-f]{64})(?:/|$)"
+    r"|/archive/(?:[0-9a-f]{40}|[0-9a-f]{64})\.(?:tar\.gz|tgz|zip)$)",
     re.IGNORECASE,
 )
-_COMMIT_SHA_QUERY_RE = re.compile(r"(?:^|&)(?:rev|commit)=[0-9a-f]{40}(?:&|$)", re.IGNORECASE)
+_COMMIT_SHA_QUERY_RE = re.compile(
+    r"(?:^|&)(?:rev|commit)=(?:[0-9a-f]{40}|[0-9a-f]{64})(?:&|$)",
+    re.IGNORECASE,
+)
 _IMMUTABLE_QUERY_RE = re.compile(r"(?:^|&)(?:rev|tag|id|commit|version)=[^&]+", re.IGNORECASE)
 _PERMISSIVE_DATA_LICS = frozenset({"CC-BY-4.0", "CC-BY-3.0", "ODC-By-1.0"})
 _UNIVERSAL_DATA_LICS = frozenset({"CC0-1.0", "PDDL-1.0", "Unlicense"})
@@ -461,7 +465,7 @@ def _check_root(doc, base_dir, ok):
 
 def _check_source_value(src, copyleft, rule, prefix, ok, require_commit=False):
     if copyleft:
-        msg = ("copyleft rolling source must pin a 40-hex commit SHA https:// URL"
+        msg = ("copyleft rolling source must pin a 40- or 64-hex commit SHA https:// URL"
                if require_commit else
                "copyleft source must pin an immutable https:// tag, commit, or archive")
         ok(f"{rule} {prefix} copyleft requires immutable https:// source", repr(src)[:60],
@@ -576,8 +580,8 @@ def _check_components(doc, ctx, ok):
 
 
 def iter_local_license_files(doc):
-    """Return explicit local license/notice paths declared in an `l2` manifest."""
-    if not isinstance(doc, dict) or doc.get("schema") != SCHEMA_ID:
+    """Return explicit local license/notice paths declared in an `l2.2`/`l2.1` manifest."""
+    if not isinstance(doc, dict) or doc.get("schema") not in VALID_SCHEMAS:
         return set()
     files = {lf} if isinstance((lf := doc.get("localLicense")), str) else set()
     comps = doc.get("components")
@@ -608,8 +612,8 @@ def check(doc, base_dir=None, profile="default"):
 
     require_commit = profile == "rolling"
     schema = doc.get("schema")
-    ok(f"L1 schema == {SCHEMA_ID!r}", repr(schema), schema == SCHEMA_ID,
-       f"schema must equal {SCHEMA_ID!r} (legacy l2/l1.1/l1.0 rejected without silent downgrade)")
+    ok(f"L1 schema in {VALID_SCHEMAS!r}", repr(schema), schema in VALID_SCHEMAS,
+       f"schema must be {SCHEMA_ID!r} or 'l2.1' (legacy l2/l1.1/l1.0 rejected without silent downgrade)")
     toks, root_lfile = _check_root(doc, base_dir, ok)
     _check_source_value(doc.get("source"), requires_source(toks), "L3", "root", ok,
                         require_commit=require_commit)
@@ -621,7 +625,7 @@ def _good_polymath_l2():
     """Five-green + one conditional GPL-3.0 fixture; `clean=True` uses pure-green LGPL-3.0/MIT."""
     tag_root = "https://github.com/example-org/polymath-studio/tree/v2.4.0"
     return {
-        "schema": "l2.1",
+        "schema": "l2.2",
         "name": "polymath-studio",
         "version": "2.4.0",
         "license": "AGPL-3.0-or-later",
@@ -765,7 +769,7 @@ def _selftest_profiles_and_rules(t):
 
     sha_root = "https://github.com/example-org/polymath-studio/commit/" + ("a" * 40)
     sha_doc = {
-        "schema": "l2.1", "name": "web-app", "version": "2026.12.06+aaaaaaa",
+        "schema": "l2.2", "name": "web-app", "version": "2026.12.06+aaaaaaa",
         "license": "AGPL-3.0-or-later", "licenseUrl": "https://spdx.org/licenses/AGPL-3.0-or-later.html",
         "localLicense": "LICENSE", "source": sha_root,
         "components": {
@@ -778,10 +782,26 @@ def _selftest_profiles_and_rules(t):
     _, p_roll_ok = check(sha_doc, profile="rolling")
     t("rolling profile accepts 40-hex commit SHA source + font subpath -> pass", not p_roll_ok)
 
+    sha256_doc = dict(sha_doc, source="https://github.com/example-org/polymath-studio/commit/" + ("b" * 64))
+    _, p_roll_sha256_ok = check(sha256_doc, profile="rolling")
+    t("rolling profile accepts 64-hex commit SHA (SHA-256) source -> pass", not p_roll_sha256_ok)
+
+    sha256_q_doc = dict(sha_doc, source="https://git.example.org/polymath-studio?rev=" + ("b" * 64))
+    _, p_roll_sha256_q_ok = check(sha256_q_doc, profile="rolling")
+    t("rolling profile accepts 64-hex commit SHA query source -> pass", not p_roll_sha256_q_ok)
+
+    sha_bad_doc = dict(sha_doc, source="https://github.com/example-org/polymath-studio/commit/" + ("c" * 48))
+    _, p_roll_bad_len = check(sha_bad_doc, profile="rolling")
+    t("rolling profile rejects non-40/64-hex commit SHA source -> L3", any("L3" in p for p in p_roll_bad_len))
+
 
 def _selftest_l2_core(t):
     _, p_ok = check(_good_polymath_l2())
-    t("valid strict l2 5-green-license polymath licenses.json (L1-L8) -> pass", not p_ok)
+    t("valid strict l2.2 5-green-license polymath licenses.json (L1-L8) -> pass", not p_ok)
+    compat_doc = _good_polymath_l2()
+    compat_doc["schema"] = "l2.1"
+    _, p_compat = check(compat_doc)
+    t("backward-compatible l2.1 schema accepted under l2.2 validator -> pass", not p_compat)
 
     for mut, label, want in (
         (lambda d: d.pop("schema"), "missing schema", "L1"),

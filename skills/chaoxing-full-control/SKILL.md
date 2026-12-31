@@ -27,7 +27,7 @@ description: >
   - `chaoxing-fc materials <course> [--max-depth N] [--max-pages N] [-q KW]` traverses recursively by default (keeps `links`, strips `folder_enc` and sensitive URL query params); single-page `--folder-id <id> --folder-enc <enc>` keeps `folder_enc` for manual paging.
   - `chaoxing-fc chapters <course> --files` scans embedded chapter videos/images/attachments (~10s+).
   - `chaoxing-fc preview <object_id|object:<id>>` fetches read-only viewer metadata/URLs (query signatures stripped).
-  - `chaoxing-fc inspect <url>` parses attachments/links from an allowed Chaoxing HTTPS page; `chaoxing-fc pan [folder_id]` browses personal cloud drive.
+  - `chaoxing-fc inspect <url>` parses attachments/links from an allowed Chaoxing HTTPS page; `chaoxing-fc pan [folder_id] [--page N] [--size M]` browses personal cloud drive (default `page=1`, `size=10`).
   - `chaoxing-fc download <id_or_object:id...> [-o <dir>]` downloads files; `resources_cache.json` persists `resource_id` beside `cookies.json`.
 - **Notices, discussions, activities & progress**:
   - `chaoxing-fc notices [course] [-q KW] [--limit N]` (global or single course, auto-paged).

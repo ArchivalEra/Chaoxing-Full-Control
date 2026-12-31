@@ -4,7 +4,7 @@
   "local_scripts": {
     "reflect-local/check_license_version.py": "149c3965d169080ebdc85848ad7249181f8fd8a4fd3bc6f70677c24f4905eb00",
     "reflect-local/check_secrets_extra.py": "332a913cbba6a2e2e5441389f47cd75a442811a432033198e1dbf43a5b964e5d",
-    "reflect-local/hook.py": "4d32a1c412dcea2fcecd328cf89753d8fed43025118dd377678370296424ecf3"
+    "reflect-local/hook.py": "dbc895890fb8dd5647d67ff697b0ba0ac91ca0a05d7eb36798c9dcc8406850e8"
   },
   "policy_files": {
     "ruff.toml": "4073ce4fb713de10bdbd34789c5300e0f1e354bc7c4c3baad13df263ca0a24f3",
@@ -29,7 +29,9 @@
     "questions/17-release-workflow.md": "99a1fb6e2185f3e1d3d5f2baa0bbd2662bb6121527add40967ff5e9e3a1efd54",
     "questions/18-chaoxing-secrets-extra.md": "94c4704291db276e371d7db62272633f25f193bbacbfdc6e38a14ea6a11bac0c",
     "questions/19-sdist-whitelist.md": "da7b1deef84cb0081f67a13a789aa24946cc88c83c7c3e956ffdd79ae96976d9",
-    "questions/20-pypi-readme-and-v010.md": "cdf8a1d2947a148cd83117af7ae54f9b56df83650d2ab1436cdc76a2a56e6e0c"
+    "questions/20-pypi-readme-and-v010.md": "cdf8a1d2947a148cd83117af7ae54f9b56df83650d2ab1436cdc76a2a56e6e0c",
+    "questions/21-static-contract-l22-and-readme.md": "fc216c177ae1195f846bd8b957c205c18dcc938672b01fbfb76aaf0a59fce42e",
+    "questions/22-readme-skill-sync-hook.md": "647337783ac456a4884597517b604bb3e677365f79ba05481470b7080efb7449"
   },
   "repo": "ArchivalEra/Chaoxing-Full-Control",
   "revoked_ids": [],
