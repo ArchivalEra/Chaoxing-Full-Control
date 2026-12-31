@@ -600,6 +600,13 @@ def run_cli(argv: list[str] | None = None, settings: Settings | None = None) -> 
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
     try:
         raise SystemExit(run_cli(sys.argv[1:]))
     except KeyboardInterrupt:

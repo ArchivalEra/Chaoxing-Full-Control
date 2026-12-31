@@ -234,7 +234,7 @@ def test_assignment_error_codes_and_global_course_backfill(make_client):
 
 
 def test_python_module_help_and_stderr_json_auth_exit(tmp_path, capsys):
-    r = subprocess.run([sys.executable, "-m", "chaoxing_fc", "--help"], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-m", "chaoxing_fc", "--help"], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0
     assert "materials" in r.stdout and "works" in r.stdout
 

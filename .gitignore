@@ -39,6 +39,7 @@
 !/questions/20-pypi-readme-and-v010.md
 !/questions/21-static-contract-l22-and-readme.md
 !/questions/22-readme-skill-sync-hook.md
+!/questions/23-windows-utf8-stdio.md
 !/reflect-local/check_license_version.py
 !/reflect-local/check_secrets_extra.py
 !/reflect-local/hook.py
