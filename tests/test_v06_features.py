@@ -7,11 +7,11 @@ import pytest
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
-from chaoxing_mcp import cli as cli_mod
-from chaoxing_mcp.browser_transport import _encode_response_headers
-from chaoxing_mcp.font_decoder import FontDecoder, _extract_contour_bboxes
-from chaoxing_mcp.parsers.chapters import parse_chapters
-from chaoxing_mcp.parsers.course_extras import (
+from chaoxing_fc import cli as cli_mod
+from chaoxing_fc.browser_transport import _encode_response_headers
+from chaoxing_fc.font_decoder import FontDecoder, _extract_contour_bboxes
+from chaoxing_fc.parsers.chapters import parse_chapters
+from chaoxing_fc.parsers.course_extras import (
     parse_course_stats,
     parse_topic_replies,
     parse_topics_json,
@@ -121,7 +121,7 @@ async def test_chapters_do_not_clobber_work_enc_and_skip_bare_menu_links(make_cl
     client = make_client(handler)
     await client.list_course_assignments("10", "20")
     chaps = await client.list_course_chapters("10", "20")
-    assert chaps["chapter_count"] == 0
+    assert len(chaps["items"]) == 0
     await client.list_course_assignments("10", "20")
     assert all("enc=wenc999" in u for u in work_urls)
 
@@ -172,14 +172,14 @@ async def test_client_stats_wrong_questions_and_topics(make_client):
     client = make_client(_extras_handler)
     assert (await client.get_course_stats("10", "20"))["chapter_jobs"]["finished"] == 1
     assert (await client.get_course_wrong_questions("10", "20"))["question_count"] == 0
-    assert (await client.list_course_topics("10", "20"))["topics"][0]["uuid"] == "t1"
+    assert (await client.list_course_topics("10", "20"))["items"][0]["uuid"] == "t1"
     assert (await client.get_topic_replies("10", "t1", "20"))["replies"][0]["reply_id"] == "rp1"
 
 
 def test_cli_topics_subcommand(make_client, monkeypatch, capsys):
     client = make_client(_extras_handler)
     monkeypatch.setattr(cli_mod, "ChaoxingClient", lambda _s: client)
-    rc = cli_mod.run_cli(["topics", "--course", "10"])
+    rc = cli_mod.run_cli(["topics", "10"])
     assert rc == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["topic_count"] == 1
+    assert len(out["items"]) == 1

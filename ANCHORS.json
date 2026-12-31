@@ -1,43 +1,28 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "076e22b4c5e5878f1276183b013dce893be6f286aa4d7a7222349892b82fc224",
+  "knobs_sha256": "72b533a877e153d7d788348b52292c49ddea5bd1ed42e8919df7a64e86491e62",
   "local_scripts": {
-    "reflect-local/check_license_l2.py": "381435e193576ae5544552d077c3af940d10de15e4e7c0dc30f87a083eb9a9bc",
-    "reflect-local/hook.py": "133ef51078819b0c09e9da75d2630a389b991b465991380dfb748a58318fbeea",
-    "reflect-local/measure_cfc.py": "6a471c1b10011605134f494a09c4e953058f7de3347ff3d7bbf5ea94e742ee07"
+    "reflect-local/hook.py": "4d32a1c412dcea2fcecd328cf89753d8fed43025118dd377678370296424ecf3"
   },
-  "lock_core": true,
-  "off_gates": [
-    "check_ab.py",
-    "check_invariants.py",
-    "check_locks.py",
-    "check_pins.py",
-    "check_readme_sync.py",
-    "check_world.py",
-    "doctor.py"
-  ],
   "policy_files": {
-    "secrets.json": "7e2b986b1d44bec81107fb5bea71f649c7e8f38e4aa3d880bc7e87442445ff9c"
-  },
-  "principles": {
-    "no_principles": false,
-    "principles_md_sha256": "b7eb7d2979f4803b97531a6b0c54e939915611eef2b67cfe6941aae126d79e1d"
+    "ruff.toml": "4073ce4fb713de10bdbd34789c5300e0f1e354bc7c4c3baad13df263ca0a24f3",
+    "secrets.json": "f270fc64b86d1a5564a2a305c0197c3ce3551013771994068e5c120be64f8e97"
   },
   "questions": {
-    "questions/01-example.md": {
-      "body_sha256": "6a8a8f7950aa8f0ffd4c7327891a0655eca1f60fc928bc163cc83ba022b84b34",
-      "settling": "`python3 -c \"raise SystemExit(0)\"` -- rc=0 settles A; rc=1 settles B",
-      "sha256": "bd295f8fc05e1fce6709513cad5724d06ea67edc66b84852561b29ff68c2e494",
-      "status": "resolved"
-    }
+    "questions/02-package-wash-and-dedup.md": "0b1f547167b9eea4f338604b4f4db8df9e362cc468ac74dcb9c4e5dcec569a28",
+    "questions/03-cli-surface-and-output-contract.md": "2133a48b97232c25800952a18d054bc8d0fff47aa966a8cb273f699f92670049",
+    "questions/04-parser-bugs-and-data-hygiene.md": "b72e811102572018ab7115a601318e2d1872de7ef87291a4c4a57eee1e878baa",
+    "questions/05-diff-ownership-and-docs-cleanup.md": "1dc68d352fb9cedb0054671668d816d153df99b907b6814d06de3303193fb654",
+    "questions/06-dogfood-regressions.md": "894f3a3bf009d105ac8d13151abeab4c516ef7fcf1ecf0990e44f890d748457e",
+    "questions/07-dogfood-polish.md": "23a1cf58631c70b5d93cd753fe00099696534bfceee390a51dc406671bc80539",
+    "questions/08-materials-and-notices-contract.md": "dd402a4382b6817f583357b211779fae3cdbedc633a3ff7643f06b38c0d43b30",
+    "questions/09-preview-command.md": "f2b74218646706d607276451f43c2cbb02a03dffccb8ef7173354fb1908e95bf",
+    "questions/10-error-contract-and-doctor.md": "4c6a25d2b4b67b585743207fd6fc2a49be366184292319e3be1fd741f22debb7",
+    "questions/11-cli-parity-and-flag-conflicts.md": "5a789c40d83f924b967b0f5c4bf9543589f3e15db4525d206b75a4c8ad86ffed",
+    "questions/12-url-hygiene-and-docs-sync.md": "91c3257babaf6d92cd7b66af341bbf79187a61df6be7341130dbb9cf1fe0b721"
   },
-  "questions_dir": "questions",
   "repo": "ArchivalEra/Chaoxing-Full-Control",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 34,
-  "suite_tree_sha256": "eb77f2450f77a38e7dabcaedbaeef758b748e56e66eff735e7b78f55a9a8e0b0",
-  "upstream_ref": "refs/heads/main",
-  "upstream_repo": "ArchivalEra/Einfacht",
-  "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"
+  "suite_tree_sha256": "cafe584b17c1a53711d8459fd1086d6b7e7637d227aed8735aa415aae34673b0"
 }

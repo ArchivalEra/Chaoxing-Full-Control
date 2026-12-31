@@ -2,59 +2,24 @@ import io
 import json
 import os
 import stat
-import struct
 import time
-import zlib
 
 import httpx
 import pytest
 
-from chaoxing_mcp import auth as auth_mod
-from chaoxing_mcp.auth import (
+from chaoxing_fc import auth as auth_mod
+from chaoxing_fc.auth import (
     cleanup_expired_qr_files,
     inspect_cookie_file,
     parse_cookie_text_with_warnings,
     qr_login,
-    render_png_qr_ascii,
 )
-from chaoxing_mcp.cli import build_parser, run_cli
-from chaoxing_mcp.config import Settings
+from chaoxing_fc.cli import build_parser, run_cli
+from chaoxing_fc.config import Settings
 
 
-def _make_test_png(pixels: list[list[tuple[int, int, int]]]) -> bytes:
-    height = len(pixels)
-    width = len(pixels[0])
-    raw = bytearray()
-    for row in pixels:
-        raw.append(0)
-        for r, g, b in row:
-            raw.extend((r, g, b))
-
-    def chunk(ctype: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
-
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", ihdr)
-        + chunk(b"IDAT", zlib.compress(bytes(raw)))
-        + chunk(b"IEND", b"")
-    )
-
-
-def test_render_png_qr_ascii():
-    # 10x10 PNG with a dark 7x7 finder-like block inside white padding
-    pixels = [[(255, 255, 255) for _ in range(10)] for _ in range(10)]
-    for y in range(2, 9):
-        for x in range(2, 9):
-            if y in (2, 8) or x in (2, 8) or (4 <= y <= 6 and 4 <= x <= 6):
-                pixels[y][x] = (0, 0, 0)
-    png = _make_test_png(pixels)
-    ascii_qr = render_png_qr_ascii(png)
-    assert ascii_qr is not None
-    assert any(ch in ascii_qr for ch in ("█", "▀", "▄"))
-    assert render_png_qr_ascii(b"not-a-png") is None
+def _dummy_png() -> bytes:
+    return b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 
 
 def test_parse_cookie_formats():
@@ -166,7 +131,7 @@ def _make_qr_save_handler(png: bytes):
 
 
 def test_qr_login_saves_cookies_and_cleans_temp_qr(tmp_path):
-    png = _make_test_png([[(0, 0, 0), (255, 255, 255)], [(255, 255, 255), (0, 0, 0)]])
+    png = _dummy_png()
     cookie_file = tmp_path / ".chaoxing" / "cookies.json"
     cookie_file.parent.mkdir(parents=True, exist_ok=True)
     for stale in ("login_qr.png", "login_qr_old123.png"):
@@ -223,7 +188,7 @@ def _make_qr_static_handler(png: bytes, auth_json: dict, headers=None, fallback_
 
 
 def test_qr_login_window_lifecycle_expiry_and_keep_qr(tmp_path, monkeypatch):
-    png = _make_test_png([[(0, 0, 0), (255, 255, 255)], [(255, 255, 255), (0, 0, 0)]])
+    png = _dummy_png()
     events = {"opened": 0, "closed": 0}
 
     class FakeWindow:
@@ -271,7 +236,7 @@ def test_cli_login_flags_parsed():
     assert args.timeout == 60
 
 
-def test_cli_doctor_init_and_auth_import(tmp_path, capsys):
+def test_cli_doctor_and_auth_import(tmp_path, capsys):
     cookie_file = tmp_path / "cookies.json"
     src = tmp_path / "raw.txt"
     src.write_text("Cookie: _uid=77; uf=abc; _d=def; vc3=ghi", encoding="utf-8")
@@ -288,9 +253,15 @@ def test_cli_doctor_init_and_auth_import(tmp_path, capsys):
     assert "状态=ok" in doc_out
     assert "字体解码器" in doc_out
 
-    assert run_cli(["init", "--client", "codex"], settings) == 0
-    codex_out = capsys.readouterr().out
-    assert "codex mcp add chaoxing_mcp" in codex_out
+
+def test_cli_rejects_retired_commands():
+    import pytest
+
+    parser = build_parser()
+    for cmd in ("serve", "init", "diff", "resolve-object", "search", "all-works"):
+        with pytest.raises(SystemExit) as exc_info:
+            parser.parse_args([cmd])
+        assert exc_info.value.code == 2
 
 
 def test_cli_rejects_top_level_json_and_quiets_httpx(tmp_path):

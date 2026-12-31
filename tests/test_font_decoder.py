@@ -7,8 +7,8 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
-from chaoxing_mcp.font_decoder import FontDecoder, build_font_table
-from chaoxing_mcp.parsers.quizzes import parse_quiz_page
+from chaoxing_fc.font_decoder import FontDecoder, build_font_table
+from chaoxing_fc.parsers.quizzes import parse_quiz_page
 
 
 def _draw_poly(points: list[tuple[int, int]]):

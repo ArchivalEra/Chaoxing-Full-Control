@@ -8,21 +8,16 @@ import httpx
 import pytest
 from anyio import Path as AsyncPath
 
-from chaoxing_files.client import ChaoxingClient as CompatClient
-from chaoxing_mcp.client import ChaoxingClient, ChaoxingError
-from chaoxing_mcp.downloader import safe_filename
-from chaoxing_mcp.errors import (
+from chaoxing_fc.downloader import safe_filename
+from chaoxing_fc.errors import (
     AMBIGUOUS_COURSE,
     DOMAIN_NOT_ALLOWED,
     FILE_EXISTS,
     RESOURCE_EXPIRED,
     UNSAFE_OPERATION,
+    ChaoxingError,
 )
-from chaoxing_mcp.parsers.parsing import parse_page
-
-
-def test_compat_shim_exports():
-    assert CompatClient is ChaoxingClient
+from chaoxing_fc.parsers.parsing import parse_page
 
 
 def test_page_forms():
@@ -83,7 +78,7 @@ async def test_courses(make_client):
 )
 def test_reject_urls(make_client, url):
     with pytest.raises(ChaoxingError):
-        make_client(lambda _: pytest.fail("must not request")).validate_url(url)
+        make_client(lambda _: pytest.fail("must not request")).session.validate_url(url)
 
 
 @pytest.mark.anyio
@@ -96,7 +91,7 @@ async def test_redirect_checked_and_structured_error(make_client):
 
     client = make_client(handler)
     with pytest.raises(ChaoxingError) as exc_info:
-        await client.get_page("https://mooc1.chaoxing.com/x")
+        await client.session.get_page("https://mooc1.chaoxing.com/x")
     assert exc_info.value.code == DOMAIN_NOT_ALLOWED
     assert exc_info.value.details["host"] == "evil.test"
     assert len(requests) == 1
@@ -121,7 +116,7 @@ async def test_preview_download_and_no_overwrite(make_client):
     assert await AsyncPath(result["path"]).read_bytes() == b"%PDF-file"
     assert result["sha256"] == hashlib.sha256(b"%PDF-file").hexdigest()
     with pytest.raises(ChaoxingError, match="已存在") as exc_info:
-        await client.download(rid)
+        await client.download(rid, on_conflict="error")
     assert exc_info.value.code == FILE_EXISTS
 
 
@@ -143,7 +138,7 @@ async def test_failed_download_cleaned(make_client, body, ctype, limit):
     rid = (await client.resolve_object("abc", "x.pdf"))["resource_id"]
     with pytest.raises(ChaoxingError):
         await client.download(rid)
-    assert not list(client.settings.download_dir.glob("*"))
+    assert not list(client.session.settings.download_dir.glob("*"))
 
 
 @pytest.mark.anyio
@@ -153,9 +148,9 @@ async def test_cookie_is_not_leaked_to_extra_cdn(make_client):
         return httpx.Response(200, content=b"file")
 
     client = make_client(handler)
-    client.settings.allowed_domains += ("cdn.example.org",)
-    await client.load_cookies()
-    rid = client.register(
+    client.session.settings.allowed_domains += ("cdn.example.org",)
+    await client.session.load_cookies()
+    rid = client.session.register(
         {"url": "https://cdn.example.org/a.pdf", "filename": "a.pdf"}
     )["resource_id"]
     assert (await client.download(rid))["bytes"] == 4
@@ -165,7 +160,7 @@ async def test_cookie_is_not_leaked_to_extra_cdn(make_client):
 async def test_cookie_reload_invalidates_resource(make_client):
     client = make_client(lambda _: httpx.Response(200, content=b"file"))
     rid = (await client.resolve_object("abc", "a.pdf"))["resource_id"]
-    client.settings.cookie_file.write_text(
+    client.session.settings.cookie_file.write_text(
         json.dumps(
             {
                 "cookies": [
@@ -216,7 +211,7 @@ async def test_verified_chaoxing_storage_domain(make_client):
     rid = (await client.resolve_object("storage-id", "storage.pdf"))["resource_id"]
     assert (await client.download(rid))["bytes"] == len(b"%PDF-storage")
     with pytest.raises(ChaoxingError, match="unapproved.cldisk.com"):
-        client.validate_url("https://unapproved.cldisk.com/file.pdf")
+        client.session.validate_url("https://unapproved.cldisk.com/file.pdf")
 
 
 @pytest.mark.anyio
@@ -284,22 +279,22 @@ async def test_studentstudy_both_blocked_raises_clear_error(make_client):
 
 def test_validate_url_allows_storage_and_file_names(make_client):
     client = make_client(lambda _: httpx.Response(200, content=b"ok"))
-    client.validate_url("https://d0.cldisk.com/origin/bst_delete.pdf", download=True)
-    client.validate_url(
+    client.session.validate_url("https://d0.cldisk.com/origin/bst_delete.pdf", download=True)
+    client.session.validate_url(
         "https://s3.ananas.chaoxing.com/doc/remove_bg.pptx", download=True
     )
-    client.validate_url(
+    client.session.validate_url(
         "https://mooc1.chaoxing.com/files/submit_guide.docx", download=True
     )
     with pytest.raises(ChaoxingError) as exc_info:
-        client.validate_url("https://mooc1.chaoxing.com/work/submit")
+        client.session.validate_url("https://mooc1.chaoxing.com/work/submit")
     assert exc_info.value.code == UNSAFE_OPERATION
 
 
 @pytest.mark.anyio
 async def test_same_uid_cookie_reload_preserves_resources(make_client):
     client = make_client(lambda _: httpx.Response(200, content=b"%PDF-ok"))
-    client.settings.cookie_file.write_text(
+    client.session.settings.cookie_file.write_text(
         json.dumps(
             [
                 {"name": "_uid", "value": "1001", "domain": ".chaoxing.com", "path": "/"},
@@ -308,7 +303,7 @@ async def test_same_uid_cookie_reload_preserves_resources(make_client):
         )
     )
     rid = (await client.resolve_object("abc", "same_uid.pdf"))["resource_id"]
-    client.settings.cookie_file.write_text(
+    client.session.settings.cookie_file.write_text(
         json.dumps(
             [
                 {"name": "_uid", "value": "1001", "domain": ".chaoxing.com", "path": "/"},
@@ -318,7 +313,7 @@ async def test_same_uid_cookie_reload_preserves_resources(make_client):
     )
     assert (await client.download(rid))["bytes"] == 7
 
-    client.settings.cookie_file.write_text(
+    client.session.settings.cookie_file.write_text(
         json.dumps(
             [
                 {"name": "_uid", "value": "2002", "domain": ".chaoxing.com", "path": "/"},
@@ -376,13 +371,13 @@ async def test_list_courses_enriched_filtered_and_ambiguous_course(make_client):
         )
 
     client = make_client(handler)
-    all_courses = await client.list_courses()
+    all_courses = await client.list_courses(include_ended=True)
     assert len(all_courses) == 3
     assert all_courses[0]["teacher"] == "张老师"
     assert all_courses[0]["state"] == "active"
     assert all_courses[0]["role"] == "student"
     assert all_courses[2]["state"] == "ended"
-    assert len(await client.list_courses(include_ended=False)) == 2
+    assert len(await client.list_courses()) == 2
     assert len(await client.list_courses(keyword="张老师")) == 1
 
     with pytest.raises(ChaoxingError) as exc_info:
@@ -417,9 +412,9 @@ async def test_download_subdir_conflicts_headers_bom_html_and_posix_fallback(
         return httpx.Response(200, content=b"%PDF-body", headers={"content-type": "application/pdf"})
 
     client = make_client(handler)
-    await client.load_cookies()
+    await client.session.load_cookies()
 
-    rid_disp = client.register({"url": "https://mooc1.chaoxing.com/disp", "filename": ""})[
+    rid_disp = client.session.register({"url": "https://mooc1.chaoxing.com/disp", "filename": ""})[
         "resource_id"
     ]
     res_disp = await client.download(rid_disp, subdir="物理/第一章")
@@ -438,7 +433,7 @@ async def test_download_subdir_conflicts_headers_bom_html_and_posix_fallback(
     )
     assert Path(res_ren["path"]).name == "课件 (1).pdf"
 
-    rid_bom = client.register({"url": "https://mooc1.chaoxing.com/bom-html", "filename": "bad.pdf"})[
+    rid_bom = client.session.register({"url": "https://mooc1.chaoxing.com/bom-html", "filename": "bad.pdf"})[
         "resource_id"
     ]
     with pytest.raises(ChaoxingError, match="HTML"):
@@ -449,7 +444,7 @@ async def test_download_subdir_conflicts_headers_bom_html_and_posix_fallback(
             raise OSError(errno.EPERM, "Operation not permitted")
 
         monkeypatch.setattr(os, "link", fail_link)
-        rid_ok = client.register({"url": "https://mooc1.chaoxing.com/ok", "filename": "fallback.pdf"})[
+        rid_ok = client.session.register({"url": "https://mooc1.chaoxing.com/ok", "filename": "fallback.pdf"})[
             "resource_id"
         ]
         res_fb = await client.download(rid_ok)

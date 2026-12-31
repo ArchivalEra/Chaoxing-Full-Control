@@ -3,8 +3,8 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from chaoxing_mcp.errors import ChaoxingError
-from chaoxing_mcp.parsers.materials import parse_materials, to_open_args
+from chaoxing_fc.errors import ChaoxingError
+from chaoxing_fc.parsers.materials import parse_materials, to_open_args
 
 BASE = "https://mooc2-ans.chaoxing.com/mooc2-ans/coursedata/stu-datalist?courseid=1&clazzid=2&cpi=3"
 
@@ -96,7 +96,7 @@ async def test_restricted_file_has_no_resource_id(make_client):
     result = await client.inspect_page(BASE)
     assert result["files"][0]["downloadable"] is False
     assert "resource_id" not in result["files"][0]
-    assert client.resources == {}
+    assert client.session.resources == {}
 
 
 @pytest.mark.anyio
@@ -124,18 +124,18 @@ async def test_recursive_folders_pagination_and_download(make_client):
 
     client = make_client(handler)
     result = await client.find_course_materials("1", "2", ".pptx")
-    assert result["complete"] and result["matched_files"] == 2
+    assert result["complete"] and len(result["items"]) == 2
     assert seen == [("0", 1), ("10", 1), ("10", 2)]
-    assert result["files"][0]["folder_path"] == "参考课件"
-    assert "url" not in result["files"][0]
-    assert (await client.download(result["files"][0]["resource_id"]))["bytes"] == 9
+    assert result["items"][0]["folder_path"] == "参考课件"
+    assert "url" not in result["items"][0]
+    assert (await client.download(result["items"][0]["resource_id"]))["bytes"] == 9
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "depth,pages,flag", [(0, 10, "depth_limit_reached"), (8, 1, "page_limit_reached")]
+    "depth,pages,warn_kw", [(0, 10, "深度上限"), (8, 1, "页数上限")]
 )
-async def test_traversal_limits_are_explicit(make_client, depth, pages, flag):
+async def test_traversal_limits_are_explicit(make_client, depth, pages, warn_kw):
     client = make_client(
         lambda r: (
             courses_response()
@@ -144,7 +144,7 @@ async def test_traversal_limits_are_explicit(make_client, depth, pages, flag):
         )
     )
     result = await client.find_course_materials("1", max_depth=depth, max_pages=pages)
-    assert not result["complete"] and result[flag]
+    assert not result["complete"] and any(warn_kw in w for w in result["warnings"])
 
 
 @pytest.mark.anyio
@@ -158,7 +158,7 @@ async def test_folder_failure_is_partial_not_empty_success(make_client):
 
     result = await make_client(handler).find_course_materials("1")
     assert not result["complete"]
-    assert result["matched_files"] == 1 and result["errors"]
+    assert len(result["items"]) == 1 and result["errors"]
 
 
 @pytest.mark.anyio
@@ -224,7 +224,7 @@ async def test_bad_input_makes_no_requests(make_client):
     with pytest.raises(ChaoxingError):
         await client.find_course_materials("1", max_pages=0)
     with pytest.raises(ChaoxingError):
-        await client.list_course_materials("not-an-id")
+        await client.list_course_materials("")
 
 
 @pytest.mark.anyio
@@ -257,8 +257,8 @@ async def test_course_and_material_base_cache_avoids_redundant_requests(make_cli
         ("/mooc2-ans/coursedata/stu-datalist", "10", "1"),
     ]
     found = await client.find_course_materials("1", "2", keyword="三.pptx", include_urls=True)
-    assert "url" in found["files"][0]
-    rid = found["files"][0]["resource_id"]
+    assert "url" in found["items"][0]
+    rid = found["items"][0]["resource_id"]
     dl = await client.download(rid, preserve_structure=True)
     assert "电路/参考课件" in dl["path"].replace("\\", "/")
     assert r3["course_name"] == "电路"

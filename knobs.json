@@ -1,10 +1,21 @@
 {
-  "REFLECT_DOC": "STATE.md",
-  "REFLECT_DOCS": "STATE.md,AGENTS.md,PRINCIPLES.md",
+  "REFLECT_DOCS": "AGENTS.md,README.md,README.zh.md",
+  "REFLECT_GATES": [
+    {"argv": ["{python}", "zreflect/check_facts.py"], "continue": true},
+    {"argv": ["{python}", "zreflect/check_i18n.py"], "continue": true},
+    {"argv": ["{python}", "zreflect/check_readme_sync.py"], "continue": true},
+    {"argv": ["{python}", "zreflect/check_secrets.py"], "continue": true},
+    {"argv": ["{python}", "zreflect/check_snapshots.py"], "continue": true},
+    {"argv": ["{python}", "zreflect/check_stale.py"], "continue": true},
+    {"argv": ["{python}", "zreflect/check_history.py"], "continue": true},
+    {"argv": ["{python}", "tools/check-license-l2.py", "--selftest"], "continue": true},
+    {"argv": ["{python}", "tools/check-license-l2.py", "--base", "."], "continue": true},
+    {"argv": ["{python}", "zreflect/check_facts_replay.py"]},
+    {"argv": ["{python}", "zreflect/check_questions.py"]}
+  ],
   "REFLECT_LANG": "zh",
   "REFLECT_LANGS": "zh",
-  "REFLECT_MEASURE_MODULE": "measure_cfc",
-  "REFLECT_OFF_GATES": "check_ab.py,check_invariants.py,check_locks.py,check_pins.py,check_readme_sync.py,check_world.py,doctor.py",
-  "REFLECT_READMES": "README.md",
-  "REFLECT_REPLAY_TIMEOUT": "60"
+  "REFLECT_READMES": "README.md,README.zh.md",
+  "REFLECT_REPLAY_TIMEOUT": "60",
+  "REFLECT_RUFF": "ruff.toml"
 }

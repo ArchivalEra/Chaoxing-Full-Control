@@ -4,8 +4,8 @@ import anyio
 import httpx
 import pytest
 
-from chaoxing_mcp.client import ChaoxingClient
-from chaoxing_mcp.config import Settings
+from chaoxing_fc.client import ChaoxingClient
+from chaoxing_fc.config import Settings
 
 
 @pytest.fixture

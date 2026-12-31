@@ -4,14 +4,14 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from chaoxing_mcp.errors import ChaoxingError
-from chaoxing_mcp.parsers.chapters import (
+from chaoxing_fc.errors import ChaoxingError
+from chaoxing_fc.parsers.chapters import (
     extract_marg,
     parse_card_count,
     parse_chapter_cards,
     parse_chapters,
 )
-from chaoxing_mcp.parsers.quizzes import parse_quiz_page
+from chaoxing_fc.parsers.quizzes import parse_quiz_page
 
 MOOC2_CHAPTERS_URL = (
     "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/studentcourse"
@@ -295,8 +295,8 @@ async def test_client_list_chapters_fallback_to_legacy(make_client):
 
     result = await make_client(handler).list_course_chapters("1", "2")
     assert result["course_name"] == "中国近现代史纲要"
-    assert result["chapter_count"] == 1
-    assert result["chapters"][0]["chapter_id"] == "102"
+    assert len(result["items"]) == 1
+    assert result["items"][0]["chapter_id"] == "102"
 
 
 @pytest.mark.anyio
@@ -335,13 +335,12 @@ async def test_client_multi_card_and_course_quizzes(make_client):
     client = make_client(handler)
     res = await client.get_course_quizzes("1", "2")
     assert res["complete"] is True
-    assert res["total_chapters"] == 2
     assert res["chapters_scanned"] == 2
-    assert res["quiz_count"] == 1
-    assert res["question_count"] == 2
+    assert len(res["items"]) == 1
+    assert res["items"][0]["question_count"] == 2
     assert requested_cards == [("102", "0"), ("102", "1")]
-    assert res["quizzes"][0]["card_index"] == 1
-    assert res["quizzes"][0]["chapter_number"] == "1.2"
+    assert res["items"][0]["card_index"] == 1
+    assert res["items"][0]["chapter_number"] == "1.2"
 
 
 @pytest.mark.anyio
@@ -368,10 +367,10 @@ async def test_client_course_quizzes_keyword_limit_and_partial_error(make_client
     client = make_client(handler)
     limited = await client.get_course_quizzes("1", "2", max_chapters=1)
     assert limited["complete"] is False
-    assert limited["chapter_limit_reached"] is True
+    assert any("上限" in w for w in limited["warnings"])
 
     filtered = await client.get_course_quizzes("1", "2", keyword="测验")
-    assert filtered["matched_chapters"] == 1
+    assert filtered["chapters_scanned"] == 1
     assert filtered["complete"] is False
     assert filtered["errors"] and "3004" in filtered["errors"][0]["error"]
     assert filtered["warnings"]
@@ -397,12 +396,11 @@ async def test_client_course_quizzes_chapter_ids_and_auth_fail_fast(make_client)
     client = make_client(handler)
     stopped = await client.get_course_quizzes("1", "2")
     assert stopped["complete"] is False
-    assert stopped["stopped_early"] is True
     assert stopped["chapters_scanned"] == 1
     assert seen_chapters == ["101"]
 
     selected = await client.get_course_quizzes("1", "2", chapter_ids=["102", "999"])
-    assert selected["matched_chapters"] == 1
+    assert selected["chapters_scanned"] == 1
     assert any("999" in w for w in selected["warnings"])
 
 
@@ -410,7 +408,7 @@ async def test_client_course_quizzes_chapter_ids_and_auth_fail_fast(make_client)
 async def test_chapter_bad_input_makes_no_requests(make_client):
     client = make_client(lambda _: pytest.fail("unexpected request"))
     with pytest.raises(ChaoxingError):
-        await client.list_course_chapters("bad-id")
+        await client.list_course_chapters("")
     with pytest.raises(ChaoxingError):
         await client.get_chapter_quizzes("1", "not-a-chapter")
     with pytest.raises(ChaoxingError):
@@ -488,19 +486,19 @@ async def test_card_probing_when_ajax_fails_and_chapter_content_and_files(make_c
     seen_cards = []
     client = make_client(_make_card_probe_handler(seen_cards))
     quizzes = await client.get_chapter_quizzes("1", "102", "2")
-    assert quizzes["quiz_count"] == 1
-    assert quizzes["quizzes"][0]["card_index"] == 1
+    assert len(quizzes["items"]) == 1
+    assert quizzes["items"][0]["card_index"] == 1
     assert seen_cards == [("102", "0"), ("102", "1"), ("102", "2")]
 
     content = await client.get_chapter_content("1", "102", "2")
     att = content["attachments"][0]
-    assert content["attachment_count"] == 1
+    assert len(content["attachments"]) == 1
     assert att["downloadable"] is True and att["filename"] == "讲义.pdf"
     assert content["text_sections"][0]["text"] == "本章学习导读"
     assert content["text_sections"][0]["images"][0]["resource_id"]
     assert content["quizzes"][0]["title"] == "第2张卡片测验"
 
     ch_files = await client.find_course_chapter_files("1", "2", keyword=".pdf", chapter_ids=["102"])
-    assert ch_files["matched_files"] == 1
-    dl = await client.download(ch_files["files"][0]["resource_id"], preserve_structure=True)
+    assert len(ch_files["items"]) == 1
+    dl = await client.download(ch_files["items"][0]["resource_id"], preserve_structure=True)
     assert "中国近现代史纲要" in dl["path"] and "1.2 测验" in dl["path"]

@@ -80,41 +80,30 @@ def _cards_handler_factory():
 
 
 @pytest.mark.anyio
-async def test_course_quizzes_only_wrong_export_pagination_and_progress(make_client):
+async def test_course_quizzes_only_wrong_export_and_pagination(make_client):
     client = make_client(_cards_handler_factory())
-    events: list[tuple[int, int, str]] = []
-
-    async def on_progress(cur: int, total: int, msg: str) -> None:
-        events.append((cur, total, msg))
 
     # 1. only_wrong=True filters to question 9002 (wrong) only
-    wrong_only = await client.get_course_quizzes(
-        "1", "2", only_wrong=True, progress=on_progress
-    )
-    assert len(events) == 2
-    assert events[0][0] == 1 and events[1][0] == 2
-    assert wrong_only["quiz_count"] == 2
-    assert wrong_only["question_count"] == 2
+    wrong_only = await client.get_course_quizzes("1", "2", only_wrong=True)
+    assert len(wrong_only["items"]) == 2
     assert all(
         q["question_id"] == "9002"
-        for qz in wrong_only["quizzes"]
+        for qz in wrong_only["items"]
         for q in qz["questions"]
     )
 
     # 2. Pagination (offset & limit)
     page1 = await client.get_course_quizzes("1", "2", offset=0, limit=1)
-    assert page1["total_quizzes"] == 2
-    assert page1["quiz_count"] == 1
-    assert page1["has_more"] is True
+    assert page1["total"] == 2
+    assert len(page1["items"]) == 1
     page2 = await client.get_course_quizzes("1", "2", offset=1, limit=1)
-    assert page2["quiz_count"] == 1
-    assert page2["has_more"] is False
+    assert len(page2["items"]) == 1
 
     # 3. Export Markdown & JSON (omits questions inline, auto-renames on second export)
     md1 = await client.get_course_quizzes(
         "1", "2", only_wrong=True, export_format="markdown"
     )
-    assert "quizzes" not in md1
+    assert "items" not in md1
     assert md1["export_format"] == "markdown"
     p_md1 = AsyncPath(md1["export_path"])
     assert await p_md1.is_file()

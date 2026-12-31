@@ -4,8 +4,8 @@ import httpx
 import pytest
 from anyio import Path as AsyncPath
 
-from chaoxing_mcp.errors import UNSAFE_OPERATION, ChaoxingAuthError, ChaoxingError
-from chaoxing_mcp.parsers.assignments import parse_deadline_iso
+from chaoxing_fc.errors import UNSAFE_OPERATION, ChaoxingAuthError, ChaoxingError
+from chaoxing_fc.parsers.assignments import parse_deadline_iso
 
 CHINA_TZ = timezone(timedelta(hours=8))
 
@@ -145,14 +145,14 @@ async def test_assignments_and_detail_with_export(make_client):
 
     client = make_client(handler)
     all_asg = await client.list_course_assignments("10", "20")
-    assert all_asg["assignment_count"] == 4
+    assert len(all_asg["items"]) == 4
     pending = await client.list_course_assignments("10", "20", status="pending")
-    assert {a["work_id"] for a in pending["assignments"]} == {"501", "502", "504"}
+    assert {a["work_id"] for a in pending["items"]} == {"501", "502", "504"}
 
     detail = await client.get_assignment_detail("10", "503", "20", only_wrong=True)
     assert detail["question_count"] == 1
     assert detail["questions"][0]["question_id"] == "9002"
-    assert detail["attachment_count"] == 1
+    assert len(detail["attachments"]) == 1
     assert detail["attachments"][0]["resource_id"]
 
     exported = await client.get_assignment_detail(
@@ -182,7 +182,7 @@ async def test_exams_hard_readonly_gate_and_safe_review(make_client):
 
     client = make_client(handler)
     exams = await client.list_course_exams("10", "20")
-    by_id = {e["exam_id"]: e for e in exams["exams"]}
+    by_id = {e["exam_id"]: e for e in exams["items"]}
     assert by_id["801"]["can_view_paper"] is False
     assert by_id["802"]["can_view_paper"] is False
     assert by_id["803"]["can_view_paper"] is True
@@ -240,14 +240,14 @@ async def test_notices_course_and_global(make_client):
     client = make_client(handler)
     c_notices = await client.list_course_notices("10", "20")
     assert c_notices["scope"] == "course"
-    assert c_notices["notice_count"] == 1
-    assert c_notices["notices"][0]["attachments"][0]["resource_id"]
+    assert len(c_notices["items"]) == 1
+    assert c_notices["items"][0]["attachments"][0]["resource_id"]
 
     g_notices = await client.list_course_notices(keyword="考务")
     assert g_notices["scope"] == "global"
-    assert g_notices["notice_count"] == 1
-    assert g_notices["notices"][0]["content"] == "请携带学生证"
-    assert g_notices["notices"][0]["attachments"][0]["resource_id"]
+    assert len(g_notices["items"]) == 1
+    assert g_notices["items"][0]["content"] == "请携带学生证"
+    assert g_notices["items"][0]["attachments"][0]["resource_id"]
 
 
 def _deadlines_routes(fail_menu: bool = False) -> tuple[tuple[str, httpx.Response], ...]:
@@ -271,19 +271,14 @@ def _route_request(r: httpx.Request, routes: tuple[tuple[str, httpx.Response], .
 async def test_upcoming_deadlines_aggregation_and_auth_fail_fast(make_client):
     routes = _deadlines_routes()
     client = make_client(lambda r: _route_request(r, routes))
-    progress_calls: list[tuple[int, int, str]] = []
 
-    async def on_progress(cur: int, total: int, msg: str) -> None:
-        progress_calls.append((cur, total, msg))
-
-    res = await client.list_upcoming_deadlines(days=14, progress=on_progress)
+    res = await client.list_upcoming_deadlines(days=14)
     assert res["courses_scanned"] == 1  # Ended course (11) was excluded automatically
     assert res["complete"] is True
     assert [i["item_id"] for i in res["items"]] == ["501", "801", "502"]
-    assert res["undated_count"] == 2  # work 504 + exam 802 (in_progress, no deadline)
-    assert len(progress_calls) == 1
+    assert len(res["undated_items"]) == 2  # work 504 + exam 802 (in_progress, no deadline)
 
     fail_routes = _deadlines_routes(fail_menu=True)
     stopped = await make_client(lambda r: _route_request(r, fail_routes)).list_upcoming_deadlines(days=7)
-    assert stopped["complete"] is False and stopped["stopped_early"] is True
+    assert stopped["complete"] is False and len(stopped["errors"]) == 1
     assert isinstance(ChaoxingAuthError("x"), ChaoxingError)
