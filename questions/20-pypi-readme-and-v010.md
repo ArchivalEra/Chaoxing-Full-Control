@@ -8,7 +8,7 @@
         "argv": [
           "{python}",
           "-c",
-          "import pathlib, tomllib, sys; py = tomllib.load(open('pyproject.toml','rb'))['project']; init_txt = pathlib.Path('src/chaoxing_fc/__init__.py').read_text(encoding='utf-8'); ok = py['version'] == '0.1.0' and py['readme'] == 'PYPI.md' and pathlib.Path('PYPI.md').is_file() and '__version__ = \"0.1.0\"' in init_txt; sys.exit(0 if ok else 1)"
+          "import pathlib, tomllib, sys; py = tomllib.load(open('pyproject.toml','rb'))['project']; init_txt = pathlib.Path('src/chaoxing_fc/__init__.py').read_text(encoding='utf-8'); ok = py['readme'] == 'PYPI.md' and pathlib.Path('PYPI.md').is_file() and f'__version__ = \"{py[\"version\"]}\"' in init_txt; sys.exit(0 if ok else 1)"
         ]
       },
       {

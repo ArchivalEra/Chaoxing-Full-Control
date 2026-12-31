@@ -1,21 +1,21 @@
 {
   "schema": "l2.2",
   "name": "chaoxing_full_control",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "copyright": "Copyright (c) 2026 ArchivalEra & contributors",
   "license": "AGPL-3.0-or-later",
   "licenseUrl": "https://www.gnu.org/licenses/agpl-3.0.html",
   "localLicense": "LICENSE",
-  "source": "https://github.com/ArchivalEra/Chaoxing-Full-Control/releases/tag/v0.1.0",
+  "source": "https://github.com/ArchivalEra/Chaoxing-Full-Control/releases/tag/v0.1.1",
   "components": {
     "chaoxing_full_control": {
       "name": "Chaoxing-Full-Control extensions & browser transport",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "kind": "code",
       "license": "AGPL-3.0-or-later",
       "licenseUrl": "https://www.gnu.org/licenses/agpl-3.0.html",
       "localLicense": "LICENSE",
-      "source": "https://github.com/ArchivalEra/Chaoxing-Full-Control/releases/tag/v0.1.0",
+      "source": "https://github.com/ArchivalEra/Chaoxing-Full-Control/releases/tag/v0.1.1",
       "copyright": "Copyright (c) 2026 ArchivalEra"
     },
     "zerius486_chaoxing_mcp": {

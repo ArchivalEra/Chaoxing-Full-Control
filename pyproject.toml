@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chaoxing-fc"
-version = "0.1.0"
+version = "0.1.1"
 description = "Read-only personal course data, accessibility & archival CLI client for Chaoxing (AGPL-3.0)"
 readme = "PYPI.md"
 license = "AGPL-3.0-or-later"
