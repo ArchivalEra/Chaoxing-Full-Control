@@ -3,10 +3,10 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "chaoxing_full_control"
-version = "0.7.0"
+name = "chaoxing-fc"
+version = "0.1.0"
 description = "Read-only personal course data, accessibility & archival CLI client for Chaoxing (AGPL-3.0)"
-readme = "README.md"
+readme = "PYPI.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]
 authors = [
@@ -29,6 +29,19 @@ chaoxing-fc = "chaoxing_fc.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chaoxing_fc"]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src/chaoxing_fc",
+    "tests",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md",
+    "PYPI.md",
+    "README.md",
+    "README.zh.md",
+    "pyproject.toml",
+    "ruff.toml",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

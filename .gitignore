@@ -11,6 +11,7 @@
 !/FACTS.json
 !/HISTORY.md
 !/LICENSE
+!/PYPI.md
 !/README.md
 !/README.zh.md
 !/THIRD-PARTY-NOTICES.md
@@ -34,6 +35,8 @@
 !/questions/16-license-metadata-sync.md
 !/questions/17-release-workflow.md
 !/questions/18-chaoxing-secrets-extra.md
+!/questions/19-sdist-whitelist.md
+!/questions/20-pypi-readme-and-v010.md
 !/reflect-local/check_license_version.py
 !/reflect-local/check_secrets_extra.py
 !/reflect-local/hook.py

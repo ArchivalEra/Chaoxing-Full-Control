@@ -1,6 +1,6 @@
-# Package and publish chaoxing_full_control as a verified GitHub Release + PyPI Trusted Publishing release.
+# Package and publish chaoxing-fc as a verified GitHub Release + PyPI Trusted Publishing release.
 # Aligned with shirone-reader/.github/workflows/release.yml and SHA-256 git object format.
-# Triggered via tag: v<version> (e.g. v0.7.0).
+# Triggered via tag: v<version> (e.g. v0.1.0).
 name: release
 
 on:
@@ -111,7 +111,7 @@ jobs:
           set -euo pipefail
           (cd dist-pkg && sha256sum *.whl *.tar.gz > SHA256SUMS.txt)
           whl_name="$(basename dist-pkg/*.whl)"
-          notes="$(printf 'Install via uvx or pipx:\n\n```bash\nuvx --from %s==%s chaoxing-fc --help\n# or from GitHub Release wheel:\nuvx --from https://github.com/%s/releases/download/%s/%s chaoxing-fc --help\n```\n' "${PKG_NAME}" "${VERSION}" "${GH_REPO}" "${GITHUB_REF_NAME}" "${whl_name}")"
+          notes="$(printf '超星 / 泛雅 / 学习通只读 CLI。不签到，不刷课，不代交。\n\n源码、门禁和用法全在仓库里，丢给你的 AI 两分钟自己看完：\nhttps://github.com/%s\n\n```bash\nuvx --from %s==%s chaoxing-fc --help\n# 或从 Release wheel 直装:\nuvx --from https://github.com/%s/releases/download/%s/%s chaoxing-fc --help\n```\n' "${GH_REPO}" "${PKG_NAME}" "${VERSION}" "${GH_REPO}" "${GITHUB_REF_NAME}" "${whl_name}")"
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             echo "::notice::GitHub Release ${GITHUB_REF_NAME} already exists; skipping create."
           else

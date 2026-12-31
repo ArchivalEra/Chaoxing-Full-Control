@@ -8,7 +8,7 @@
   },
   "policy_files": {
     "ruff.toml": "4073ce4fb713de10bdbd34789c5300e0f1e354bc7c4c3baad13df263ca0a24f3",
-    "secrets.json": "f270fc64b86d1a5564a2a305c0197c3ce3551013771994068e5c120be64f8e97"
+    "secrets.json": "9bb6c637631005de98ad7312da671c31681fe2553e2324a404a4a355e8939bc1"
   },
   "questions": {
     "questions/02-package-wash-and-dedup.md": "0b1f547167b9eea4f338604b4f4db8df9e362cc468ac74dcb9c4e5dcec569a28",
@@ -27,7 +27,9 @@
     "questions/15-pan-pagination.md": "bbb3313e3b13cfde2f94f5327b1636a296d1abe201e185646d897f4d17372778",
     "questions/16-license-metadata-sync.md": "eabedcd56c60bf520af2610c30c047b115ffe66b3235ddbff06636fb1fb7a609",
     "questions/17-release-workflow.md": "99a1fb6e2185f3e1d3d5f2baa0bbd2662bb6121527add40967ff5e9e3a1efd54",
-    "questions/18-chaoxing-secrets-extra.md": "94c4704291db276e371d7db62272633f25f193bbacbfdc6e38a14ea6a11bac0c"
+    "questions/18-chaoxing-secrets-extra.md": "94c4704291db276e371d7db62272633f25f193bbacbfdc6e38a14ea6a11bac0c",
+    "questions/19-sdist-whitelist.md": "da7b1deef84cb0081f67a13a789aa24946cc88c83c7c3e956ffdd79ae96976d9",
+    "questions/20-pypi-readme-and-v010.md": "cdf8a1d2947a148cd83117af7ae54f9b56df83650d2ab1436cdc76a2a56e6e0c"
   },
   "repo": "ArchivalEra/Chaoxing-Full-Control",
   "revoked_ids": [],

@@ -145,8 +145,8 @@ wheels = [
 ]
 
 [[package]]
-name = "chaoxing-full-control"
-version = "0.7.0"
+name = "chaoxing-fc"
+version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
