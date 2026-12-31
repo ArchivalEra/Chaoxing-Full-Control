@@ -10,6 +10,8 @@
     {"argv": ["{python}", "zreflect/check_history.py"], "continue": true},
     {"argv": ["{python}", "tools/check-license-l2.py", "--selftest"], "continue": true},
     {"argv": ["{python}", "tools/check-license-l2.py", "--base", "."], "continue": true},
+    {"argv": ["{python}", "reflect-local/check_license_version.py", "--selftest"], "continue": true},
+    {"argv": ["{python}", "reflect-local/check_license_version.py"], "continue": true},
     {"argv": ["{python}", "zreflect/check_facts_replay.py"]},
     {"argv": ["{python}", "zreflect/check_questions.py"]}
   ],

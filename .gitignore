@@ -27,6 +27,11 @@
 !/questions/10-error-contract-and-doctor.md
 !/questions/11-cli-parity-and-flag-conflicts.md
 !/questions/12-url-hygiene-and-docs-sync.md
+!/questions/13-exams-item-field-parity.md
+!/questions/14-materials-items-key.md
+!/questions/15-pan-pagination.md
+!/questions/16-license-metadata-sync.md
+!/reflect-local/check_license_version.py
 !/reflect-local/hook.py
 !/ruff.toml
 !/secrets.json

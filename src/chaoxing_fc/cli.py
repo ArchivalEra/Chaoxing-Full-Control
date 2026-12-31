@@ -343,7 +343,7 @@ async def _q_schedule(c: ChaoxingClient, a: argparse.Namespace):
 
 
 async def _q_pan(c: ChaoxingClient, a: argparse.Namespace):
-    return await c.list_pan_files(folder_id=a.folder_id)
+    return await c.list_pan_files(folder_id=a.folder_id, page=a.page, size=a.size)
 
 
 async def _q_inspect(c: ChaoxingClient, a: argparse.Namespace):
@@ -473,8 +473,10 @@ def _add_content_parsers(sub: argparse._SubParsersAction) -> None:
     p_ch.add_argument("--offset", type=int, default=0)
     p_ch.add_argument("--limit", type=int, default=None)
 
-    p_pan = sub.add_parser("pan", help="浏览个人云盘目录")
+    p_pan = sub.add_parser("pan", help="浏览个人云盘目录（默认每页 10 条）")
     p_pan.add_argument("folder_id", nargs="?", default="")
+    p_pan.add_argument("--page", type=int, default=1)
+    p_pan.add_argument("--size", type=int, default=10)
 
     p_ip = sub.add_parser("inspect", help="解析超星 HTTPS 页面附件与链接")
     p_ip.add_argument("url")

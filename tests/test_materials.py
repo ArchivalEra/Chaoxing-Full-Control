@@ -94,8 +94,8 @@ async def test_restricted_file_has_no_resource_id(make_client):
         lambda _: httpx.Response(200, text=listing(file_row(down="0")))
     )
     result = await client.inspect_page(BASE)
-    assert result["files"][0]["downloadable"] is False
-    assert "resource_id" not in result["files"][0]
+    assert result["items"][0]["downloadable"] is False
+    assert "resource_id" not in result["items"][0]
     assert client.session.resources == {}
 
 
@@ -199,7 +199,7 @@ async def test_newer_endpoint_falls_back_to_signed_legacy_menu(make_client):
         return httpx.Response(200, text=listing(file_row()))
 
     result = await make_client(handler).list_course_materials("1")
-    assert result["files"][0]["resource_id"]
+    assert result["items"][0]["resource_id"]
 
 
 @pytest.mark.anyio
@@ -213,7 +213,7 @@ async def test_folder_listing_auto_uses_root_folder_signature(make_client):
         return httpx.Response(200, text=listing(folder_row()))
 
     result = await make_client(handler).list_course_materials("1", folder_id="10")
-    assert result["folder_id"] == "10" and len(result["files"]) == 1
+    assert result["folder_id"] == "10" and len(result["items"]) == 1
 
 
 @pytest.mark.anyio

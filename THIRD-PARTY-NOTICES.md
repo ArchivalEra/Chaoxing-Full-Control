@@ -13,14 +13,14 @@ This project incorporates and adapts code/protocols from the following open-sour
 - **Repository:** https://github.com/Zerius486/chaoxing_mcp
 - **License:** MIT License
 - **Copyright:** Copyright (c) 2026 Zerius486 (Daoqingfeng Cai)
-- **Usage:** Core async MCP/HTTP client (`src/chaoxing_mcp/`), read-only domain/URL/exam security gates, offline `fontTools` `font-cxsecret` decoder, QR login & cookie importer, parsers, and baseline test suite.
+- **Usage:** Core async HTTP client (`src/chaoxing_fc/`), read-only domain/URL/exam security gates, offline `fontTools` `font-cxsecret` decoder, QR login & cookie importer, parsers, and baseline test suite.
 
 ### DanMo661/xuexitong-cli
 
 - **Repository:** https://github.com/DanMo661/xuexitong-cli
 - **License:** MIT License
 - **Copyright:** Copyright (c) 2026 Wu Jiale
-- **Usage:** Schedule (`getMyLessons`), `.ics` calendar export formatting, and personal cloud-drive (`pan-yz.cldisk.com`) read-only endpoint structures adapted into `chaoxing_mcp`.
+- **Usage:** Schedule (`getMyLessons`), `.ics` calendar export formatting, and personal cloud-drive (`pan-yz.cldisk.com`) read-only endpoint structures adapted into `chaoxing_fc`.
 
 ### Y-bota/cx-toolkit & MicroYume/superstar-checker
 

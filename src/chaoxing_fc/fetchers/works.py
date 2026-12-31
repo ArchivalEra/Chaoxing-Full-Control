@@ -280,7 +280,14 @@ async def list_course_exams(
     parsed = await _first_recognized_page(session, candidates, parse_exams_list)
     if parsed is None:
         raise ChaoxingError("未识别课程考试列表（可能无权限或平台接口变化）。", code=PARSE_FAILED)
-    all_exams = parsed["exams"]
+    all_exams = [
+        {
+            **item,
+            "course_id": item.get("course_id") or course["course_id"],
+            "clazz_id": item.get("clazz_id") or course["clazz_id"],
+        }
+        for item in parsed["exams"]
+    ]
     for item in all_exams:
         session.exam_records[(course["course_id"], course["clazz_id"], item["exam_id"])] = item
     if status == "pending":
@@ -403,7 +410,7 @@ async def list_all_exams_done(session: ChaoxingSession) -> dict:
     by_cid = {c["course_id"]: c["name"] for c in await get_courses_cached(session)}
     for ex in parsed["exams"]:
         if ex.get("course_id") and ex.get("exam_id"):
-            session.exam_records[(ex["course_id"], ex.get("class_id", ""), ex["exam_id"])] = ex
+            session.exam_records[(ex["course_id"], ex.get("clazz_id", ""), ex["exam_id"])] = ex
     cleaned = [
         {k: v for k, v in ex.items() if k != "detail_url"}
         | {"course_name": by_cid.get(ex.get("course_id", ""), ""), "has_detail": bool(ex.get("detail_url"))}

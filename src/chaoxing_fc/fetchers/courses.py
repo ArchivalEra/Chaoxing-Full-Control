@@ -334,9 +334,10 @@ def _register_materials(session: ChaoxingSession, parsed: dict, url: str) -> dic
             safe_links.append(link)
         except ChaoxingError:
             pass
+    out = {k: v for k, v in parsed.items() if k != "files"}
     return {
-        **parsed,
-        "files": files,
+        **out,
+        "items": files,
         "links": safe_links,
         "url": url,
     }
@@ -406,7 +407,7 @@ async def _material_root(session: ChaoxingSession, course: dict) -> dict:
     session.material_base_cache[(cid, clz)] = {
         "url": page["url"], "course_id": cid, "clazz_id": clz, "course_name": course["name"],
     }
-    _tag_resource_meta(session, page["files"], course["name"])
+    _tag_resource_meta(session, page["items"], course["name"])
     return {**page, "course_id": cid, "clazz_id": clz, "course_name": course["name"]}
 
 
@@ -443,7 +444,7 @@ async def list_course_materials(
         **({"enc": folder_enc} if folder_enc else {}),
     )
     result = await _material_page(session, url)
-    _tag_resource_meta(session, result["files"], base["course_name"])
+    _tag_resource_meta(session, result["items"], base["course_name"])
     return {**result, **{k: base[k] for k in ("course_id", "clazz_id", "course_name")}}
 
 
@@ -511,7 +512,7 @@ def _enqueue_material_results(
     folders: list[dict],
     queue: deque,
 ) -> bool:
-    _collect_material_files(session, result["files"], path, keyword, include_urls, course_name, seen_files, files)
+    _collect_material_files(session, result["items"], path, keyword, include_urls, course_name, seen_files, files)
     depth_limited = False
     for folder in result["folders"]:
         if folder["folder_id"] in seen_folders:

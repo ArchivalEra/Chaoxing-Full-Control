@@ -378,7 +378,7 @@ def render_schedule_ics(lessons: list[dict], curriculum: dict) -> str:
 def parse_pan_files_json(payload: dict) -> dict:
     """Parse `pan-yz.cldisk.com/opt/listres` JSON response."""
     if not isinstance(payload, dict) or "list" not in payload:
-        return {"recognized": False, "items": []}
+        return {"recognized": False, "items": [], "total": None}
 
     items: list[dict] = []
     for entry in payload.get("list") or []:
@@ -395,4 +395,11 @@ def parse_pan_files_json(payload: dict) -> dict:
                 "modify_date": entry.get("modifyDate"),
             }
         )
-    return {"recognized": True, "items": items}
+    raw_total = payload.get("totalCount")
+    if raw_total is None:
+        raw_total = payload.get("total")
+    try:
+        total = int(raw_total) if raw_total is not None and not isinstance(raw_total, bool) else None
+    except (TypeError, ValueError):
+        total = None
+    return {"recognized": True, "items": items, "total": total}

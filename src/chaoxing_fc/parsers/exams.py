@@ -162,11 +162,11 @@ def _parse_exam_row(row: Tag, idx: int, base_url: str, now: datetime | None) -> 
     return {
         "exam_id": exam_id,
         "course_id": query.get("moocid") or refer_q.get("courseid") or "",
-        "class_id": query.get("clazzid") or refer_q.get("classid") or "",
+        "clazz_id": query.get("clazzid") or refer_q.get("classid") or "",
         "title": title,
         "status": status,
         "raw_status": raw_status,
-        "score": score,
+        "score": score or None,
         "start_time": start_time,
         "deadline": deadline,
         "deadline_iso": deadline_iso,

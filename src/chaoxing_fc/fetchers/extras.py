@@ -453,7 +453,11 @@ async def get_topic_replies(
     }
 
 
-async def list_pan_files(session: ChaoxingSession, folder_id: str = "") -> dict:
+async def list_pan_files(
+    session: ChaoxingSession, folder_id: str = "", page: int = 1, size: int = 10
+) -> dict:
+    if page < 1 or not 1 <= size <= 100:
+        raise ChaoxingError("page 必须 >= 1，size 必须为 1～100。", code=INVALID_INPUT)
     index_html, _ = await session.get_page("https://pan-yz.cldisk.com/pcuserpan/index")
     enc_m = re.search(r'const\s+encstr\s*=\s*"([0-9a-f]+)"', index_html)
     root_m = re.search(r'const\s+rootdir\s*=\s*"(\d+)"', index_html)
@@ -463,7 +467,7 @@ async def list_pan_files(session: ChaoxingSession, folder_id: str = "") -> dict:
     parent = folder_id.strip() or root_m.group(1)
     list_url = update_query(
         "https://pan-yz.cldisk.com/opt/listres",
-        puid=puid_m.group(1), shareid="0", parentId=parent, page="1", size="100", enc=enc_m.group(1),
+        puid=puid_m.group(1), shareid="0", parentId=parent, page=str(page), size=str(size), enc=enc_m.group(1),
     )
     text, _ = await session.get_page(list_url)
     try:
@@ -473,4 +477,14 @@ async def list_pan_files(session: ChaoxingSession, folder_id: str = "") -> dict:
     parsed = parse_pan_files_json(payload)
     if not parsed["recognized"]:
         raise ChaoxingError("未识别个人云盘目录响应。", code=PARSE_FAILED)
-    return {"folder_id": parent, "root_folder_id": root_m.group(1), "items": parsed["items"]}
+    total = parsed["total"]
+    has_more = (page * size < total) if total is not None else (len(parsed["items"]) >= size)
+    return {
+        "folder_id": parent,
+        "root_folder_id": root_m.group(1),
+        "page": page,
+        "size": size,
+        "total": total,
+        "has_more": has_more,
+        "items": parsed["items"],
+    }

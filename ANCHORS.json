@@ -1,7 +1,8 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "72b533a877e153d7d788348b52292c49ddea5bd1ed42e8919df7a64e86491e62",
+  "knobs_sha256": "a47d96023a2a65f4e6be243867416acb20001e6d8f80fd1d1e9a38ab4132f71b",
   "local_scripts": {
+    "reflect-local/check_license_version.py": "149c3965d169080ebdc85848ad7249181f8fd8a4fd3bc6f70677c24f4905eb00",
     "reflect-local/hook.py": "4d32a1c412dcea2fcecd328cf89753d8fed43025118dd377678370296424ecf3"
   },
   "policy_files": {
@@ -19,7 +20,11 @@
     "questions/09-preview-command.md": "f2b74218646706d607276451f43c2cbb02a03dffccb8ef7173354fb1908e95bf",
     "questions/10-error-contract-and-doctor.md": "4c6a25d2b4b67b585743207fd6fc2a49be366184292319e3be1fd741f22debb7",
     "questions/11-cli-parity-and-flag-conflicts.md": "5a789c40d83f924b967b0f5c4bf9543589f3e15db4525d206b75a4c8ad86ffed",
-    "questions/12-url-hygiene-and-docs-sync.md": "91c3257babaf6d92cd7b66af341bbf79187a61df6be7341130dbb9cf1fe0b721"
+    "questions/12-url-hygiene-and-docs-sync.md": "91c3257babaf6d92cd7b66af341bbf79187a61df6be7341130dbb9cf1fe0b721",
+    "questions/13-exams-item-field-parity.md": "36462aabb69ca96fc0f843c0cf85739a91c35850f5051f70d6236163a8f8a9dd",
+    "questions/14-materials-items-key.md": "eedb3fd627a7321a516c0f4c86e68f3b85fcbbadd6ffc338589081bed0d3bea2",
+    "questions/15-pan-pagination.md": "bbb3313e3b13cfde2f94f5327b1636a296d1abe201e185646d897f4d17372778",
+    "questions/16-license-metadata-sync.md": "eabedcd56c60bf520af2610c30c047b115ffe66b3235ddbff06636fb1fb7a609"
   },
   "repo": "ArchivalEra/Chaoxing-Full-Control",
   "revoked_ids": [],

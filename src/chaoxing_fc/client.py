@@ -150,5 +150,5 @@ class ChaoxingClient:
     async def get_topic_replies(self, course_id: str, topic_uuid: str, class_id: str = "") -> dict:
         return await ex_mod.get_topic_replies(self.session, course_id, topic_uuid, class_id)
 
-    async def list_pan_files(self, folder_id: str = "") -> dict:
-        return await ex_mod.list_pan_files(self.session, folder_id)
+    async def list_pan_files(self, folder_id: str = "", page: int = 1, size: int = 10) -> dict:
+        return await ex_mod.list_pan_files(self.session, folder_id, page=page, size=size)
