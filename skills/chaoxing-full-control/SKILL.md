@@ -11,7 +11,7 @@ description: >
 
 # Chaoxing-Full-Control Routing & Guardrails
 
-`chaoxing-fc` is the single read-only CLI entry point (`chaoxing-fc --help` / `<cmd> --help` is the source of truth for flags). Every query emits **compact single-line JSON** to `stdout` with canonical keys (`course_id`, `clazz_id`, `course_name`, `items`). Errors go **only to `stderr`** as structured JSON (`stdout` stays empty) with exit codes: `0` ok, `1` domain/partial failure, `2` bad input / conflicting flags, `3` auth stop-gate.
+`chaoxing-fc` is the single read-only CLI entry point (`chaoxing-fc --help` / `<cmd> --help` is the source of truth for flags; install with `pip install chaoxing-fc` or `uv tool install chaoxing-fc`, or run directly via `uvx chaoxing-fc`). Every query emits **compact single-line JSON** to `stdout` with canonical keys (`course_id`, `clazz_id`, `course_name`, `items`). Errors go **only to `stderr`** as structured JSON (`stdout` stays empty) with exit codes: `0` ok, `1` domain/partial failure, `2` bad input / conflicting flags, `3` auth stop-gate.
 
 ## 1. Single Auth & Stop Gate
 

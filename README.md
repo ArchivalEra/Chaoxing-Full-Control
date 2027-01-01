@@ -11,6 +11,7 @@
 ## 快速开始
 
 ```bash
+pip install chaoxing-fc          # 或 uv tool install chaoxing-fc（也可直接 uvx chaoxing-fc 免安装运行）
 uvx chaoxing-fc --help
 uvx chaoxing-fc login            # 扫码登录（Cookie 仅存本地）
 uvx chaoxing-fc doctor --json    # 检查路径、Cookie 与字体解码器
